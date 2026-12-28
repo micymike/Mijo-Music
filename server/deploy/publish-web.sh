@@ -38,7 +38,10 @@ if [ ! -f "$INSTALLED" ]; then
 else
     REPO_PORT=$(grep -oE 'server 127\.0\.0\.1:[0-9]+' "$APP_DIR/nginx/$DOMAIN.conf" | head -1 | grep -oE '[0-9]+$')
     if [ -n "$REPO_PORT" ]; then
-        sed -i -E "s/server 127\\.0\\.0\\.1:[0-9]+;/server 127.0.0.1:${REPO_PORT};/" "$INSTALLED"
+        # Range-limited to the mijo_web upstream block ONLY. A plain
+        # substitution also rewrites mijo_api (5000 -> web port), looping
+        # /api/* into the Next app whose rewrites send it back to nginx.
+        sed -i -E "/upstream mijo_web \{/,/\}/ s/server 127\\.0\\.0\\.1:[0-9]+;/server 127.0.0.1:${REPO_PORT};/" "$INSTALLED"
     fi
 fi
 ln -sf "/etc/nginx/sites-available/$VHOST" "/etc/nginx/sites-enabled/$VHOST"
