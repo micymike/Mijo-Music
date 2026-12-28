@@ -2054,3 +2054,42 @@ button:focus-visible, input:focus-visible { outline: 1px solid var(--cyan); outl
 .lyrics-state { color: var(--muted); font-size: 13px; margin: 2px 0; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .lyrics-state p { margin: 0; }
 .lyrics-state button { background: var(--cyan); color: #06181a; border: none; border-radius: 999px; padding: 6px 14px; font-weight: 700; cursor: pointer; font-size: 12px; }
+
+/* Mobile: clamped card titles, stacked player bar, compact list rows.
+   Appended last so these win over the earlier scattered breakpoints. */
+@media (max-width: 900px) {
+  .mijo-track-row article > b {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 640px) {
+  .player-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "left right" "center center";
+    row-gap: 2px;
+    padding: 8px 10px;
+  }
+  .player-left { grid-area: left; }
+  .player-center { grid-area: center; }
+  .player-right { grid-area: right; }
+  .player-volume input { display: none; }
+  .player-meta b { font-size: 12px; }
+  .player-meta small { font-size: 10px; }
+
+  .trow {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    gap: 8px;
+    padding: 8px 6px;
+  }
+  .trow-index { display: none; }
+  .trow-duration { display: none; }
+  .trow-art { width: 40px; height: 40px; }
+  .trow-meta b { font-size: 12px; }
+  .trow-meta small { font-size: 10px; }
+  .trow-icon-btn { width: 28px; height: 28px; }
+}

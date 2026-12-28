@@ -10,6 +10,7 @@ import {
   Play,
   Repeat,
   Repeat1,
+  Rewind,
   Shuffle,
   SkipBack,
   SkipForward,
@@ -37,6 +38,7 @@ export default function PlayerBar({
   onTogglePlayback,
   onNext,
   onPrevious,
+  onRewind,
   onSeek,
   onToggleShuffle,
   onCycleRepeat,
@@ -59,6 +61,7 @@ export default function PlayerBar({
   onTogglePlayback: () => void;
   onNext: () => void;
   onPrevious: () => void;
+  onRewind: () => void;
   onSeek: (position: number) => void;
   onToggleShuffle: () => void;
   onCycleRepeat: () => void;
@@ -138,6 +141,16 @@ export default function PlayerBar({
             onClick={onPrevious}
           >
             <SkipBack size={17} fill="currentColor" />
+          </button>
+          <button
+            type="button"
+            className="player-btn"
+            aria-label="Rewind 10 seconds"
+            title="Rewind 10s"
+            disabled={!ready || !hasTrack}
+            onClick={onRewind}
+          >
+            <Rewind size={17} fill="currentColor" />
           </button>
           <button
             type="button"

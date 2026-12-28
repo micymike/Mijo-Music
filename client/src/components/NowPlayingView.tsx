@@ -8,6 +8,7 @@ import {
   Mic,
   Pause,
   Play,
+  Rewind,
   SkipBack,
   SkipForward,
   Volume2,
@@ -159,6 +160,7 @@ export default function NowPlayingView({
   onClose,
   onTogglePlayback,
   onPrevious,
+  onRewind,
   onNext,
   onSeek,
   onToggleLike,
@@ -174,6 +176,7 @@ export default function NowPlayingView({
   onClose: () => void;
   onTogglePlayback: () => void;
   onPrevious: () => void;
+  onRewind: () => void;
   onNext: () => void;
   onSeek: (position: number) => void;
   onToggleLike: () => void;
@@ -305,6 +308,9 @@ export default function NowPlayingView({
           <div className="music-transport-buttons">
             <button type="button" aria-label="Previous track" onClick={onPrevious}>
               <SkipBack size={19} />
+            </button>
+            <button type="button" aria-label="Rewind 10 seconds" title="Rewind 10s" onClick={onRewind}>
+              <Rewind size={19} fill="currentColor" />
             </button>
             <button
               className="music-play-button"

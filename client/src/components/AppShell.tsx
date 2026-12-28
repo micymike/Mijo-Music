@@ -1469,6 +1469,13 @@ export default function AppShell() {
     });
   }, [refresh]);
 
+  const rewindTenSeconds = useCallback(() => {
+    const music = musicEngineRef.current;
+    if (!music) return;
+    music.seek(Math.max(0, music.getSnapshot().position - 10));
+    refresh();
+  }, [refresh]);
+
   const lastVolumeRef = useRef(1);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -2571,6 +2578,7 @@ export default function AppShell() {
         onTogglePlayback={togglePlayback}
         onNext={() => void playNext()}
         onPrevious={() => void playPrevious()}
+        onRewind={rewindTenSeconds}
         onSeek={(position) => {
           musicEngineRef.current?.seek(position);
           refresh();
@@ -2597,6 +2605,7 @@ export default function AppShell() {
           onClose={() => setNowPlayingOpen(false)}
           onTogglePlayback={togglePlayback}
           onPrevious={() => void playPrevious()}
+          onRewind={rewindTenSeconds}
           onNext={() => void playNext()}
           onSeek={(position) => {
             musicEngineRef.current?.seek(position);
