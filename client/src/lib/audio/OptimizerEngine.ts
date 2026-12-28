@@ -56,7 +56,9 @@ export const BASS_SHAPE_LIMITS = {
 };
 
 export const DEFAULT_BASS_SHAPE: OptimizerBassShape = {
-  shelfMaxDb: 12,
+  // 9dB (was 12): shelf + kick + parallel sub stacked into the final
+  // limiter; the extra headroom keeps real limiting rare instead of constant.
+  shelfMaxDb: 9,
   subMax: 1.6,
   subCutoff: 80,
   harmonicMax: 0.8,
@@ -247,9 +249,9 @@ const LOUDNESS_SETTINGS: Record<
   { threshold: number; knee: number; ratio: number; makeup: number }
 > = {
   off: { threshold: 0, knee: 0, ratio: 1, makeup: 1 },
-  quiet: { threshold: -23, knee: 12, ratio: 2, makeup: 1.1 },
-  normal: { threshold: -18, knee: 12, ratio: 3, makeup: 1.2 },
-  loud: { threshold: -12, knee: 8, ratio: 4, makeup: 1.35 },
+  quiet: { threshold: -23, knee: 12, ratio: 2, makeup: 1.05 },
+  normal: { threshold: -18, knee: 12, ratio: 3, makeup: 1.12 },
+  loud: { threshold: -12, knee: 8, ratio: 4, makeup: 1.2 },
 };
 
 export class OptimizerEngine {

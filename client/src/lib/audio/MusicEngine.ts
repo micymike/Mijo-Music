@@ -36,6 +36,7 @@ export class MusicEngine {
   private readonly optimizer: OptimizerEngine;
   private readonly master: GainNode;
   private readonly limiter: DynamicsCompressorNode;
+  private readonly ceiling: GainNode;
   private readonly removeAudioUnlockHandlers: () => void;
   private mediaElement: HTMLAudioElement | null = null;
   private mediaElementSource: MediaElementAudioSourceNode | null = null;
@@ -70,11 +71,17 @@ export class MusicEngine {
     this.optimizer = new OptimizerEngine(this.context, "club");
     this.master = this.context.createGain();
     this.limiter = this.context.createDynamicsCompressor();
-    this.limiter.threshold.value = -6;
-    this.limiter.knee.value = 8;
-    this.limiter.ratio.value = 3;
-    this.limiter.attack.value = 0.003;
-    this.limiter.release.value = 0.25;
+    // True limiter settings. The previous -6dB / ratio-3 setup was gentle
+    // compression: with the optimizer chain stacking normalizer boost,
+    // band makeup, shelf (+9dB), kick, and parallel sub, peaks routinely
+    // exceeded 0dBFS and hard-clipped — heard as scratches/crackle.
+    this.limiter.threshold.value = -3;
+    this.limiter.knee.value = 0;
+    this.limiter.ratio.value = 20;
+    this.limiter.attack.value = 0.002;
+    this.limiter.release.value = 0.2;
+    this.ceiling = this.context.createGain();
+    this.ceiling.gain.value = 0.89; // -1dB ceiling after the limiter
 
     this.sourceOutput.connect(this.optimizer.input);
     this.optimizer.output.connect(this.analyser);
@@ -83,7 +90,8 @@ export class MusicEngine {
     } else {
       this.analyser.connect(this.master);
       this.master.connect(this.limiter);
-      this.limiter.connect(this.context.destination);
+      this.limiter.connect(this.ceiling);
+      this.ceiling.connect(this.context.destination);
     }
   }
 
@@ -395,6 +403,7 @@ export class MusicEngine {
     this.analyser.disconnect();
     this.master.disconnect();
     this.limiter.disconnect();
+    this.ceiling.disconnect();
     this.removeAudioUnlockHandlers();
     void this.context.close().catch(() => {});
   }

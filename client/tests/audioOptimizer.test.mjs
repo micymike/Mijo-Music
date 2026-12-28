@@ -191,7 +191,7 @@ test("applies optimizer presets with independent bass, treble, vocal, and loudne
     eq: { lowMid: 1, mid: 0, highMid: 0.5 },
     width: 1.1,
     bassShape: {
-      shelfMaxDb: 12,
+      shelfMaxDb: 9,
       subMax: 1.6,
       subCutoff: 80,
       harmonicMax: 0.8,
@@ -237,7 +237,7 @@ test("applies optimizer presets with independent bass, treble, vocal, and loudne
   );
   assert.ok(optimizer.widthMerger.connections.includes(optimizer.output));
 
-  assertNear(optimizer.bassFilter.gain.value, 12);
+  assertNear(optimizer.bassFilter.gain.value, 9);
   assert.equal(optimizer.kickFilter.type, "peaking");
   assert.equal(optimizer.kickFilter.frequency.value, 60);
   assertNear(optimizer.kickFilter.gain.value, 3);
@@ -253,7 +253,7 @@ test("applies optimizer presets with independent bass, treble, vocal, and loudne
     assert.equal(comp.threshold.value, -18);
     assert.equal(comp.ratio.value, 3);
   }
-  assert.equal(optimizer.makeup.gain.value, 1.2);
+  assert.equal(optimizer.makeup.gain.value, 1.12);
 
   optimizer.setPreset("vocal");
   assert.deepEqual(optimizer.getSnapshot(), {
@@ -265,7 +265,7 @@ test("applies optimizer presets with independent bass, treble, vocal, and loudne
     eq: { lowMid: -1, mid: 2, highMid: 1 },
     width: 0.9,
     bassShape: {
-      shelfMaxDb: 12,
+      shelfMaxDb: 9,
       subMax: 1.6,
       subCutoff: 80,
       harmonicMax: 0.8,
@@ -279,7 +279,7 @@ test("applies optimizer presets with independent bass, treble, vocal, and loudne
   optimizer.setBass(0.5);
   assert.equal(optimizer.getSnapshot().preset, "custom");
   assert.equal(optimizer.getSnapshot().bass, 0.5);
-  assertNear(optimizer.bassFilter.gain.value, 6);
+  assertNear(optimizer.bassFilter.gain.value, 4.5);
   assertNear(optimizer.kickFilter.gain.value, 1.5);
   optimizer.setBass(4);
   assert.equal(optimizer.getSnapshot().bass, 1);
@@ -313,13 +313,13 @@ test("applies optimizer presets with independent bass, treble, vocal, and loudne
   assert.equal(optimizer.getSnapshot().loudness, "quiet");
   assert.equal(optimizer.compMid.threshold.value, -23);
   assert.equal(optimizer.compMid.ratio.value, 2);
-  assert.equal(optimizer.makeup.gain.value, 1.1);
+  assert.equal(optimizer.makeup.gain.value, 1.05);
 
   optimizer.setLoudnessLevel("loud");
   assert.equal(optimizer.getSnapshot().loudness, "loud");
   assert.equal(optimizer.compHigh.threshold.value, -12);
   assert.equal(optimizer.compHigh.ratio.value, 4);
-  assert.equal(optimizer.makeup.gain.value, 1.35);
+  assert.equal(optimizer.makeup.gain.value, 1.2);
 
   optimizer.setPreset("flat");
   assert.deepEqual(optimizer.getSnapshot(), {
@@ -331,7 +331,7 @@ test("applies optimizer presets with independent bass, treble, vocal, and loudne
     eq: { lowMid: 0, mid: 0, highMid: 0 },
     width: 1,
     bassShape: {
-      shelfMaxDb: 12,
+      shelfMaxDb: 9,
       subMax: 1.6,
       subCutoff: 80,
       harmonicMax: 0.8,
