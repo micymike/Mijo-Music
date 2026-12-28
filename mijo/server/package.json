@@ -1,0 +1,16 @@
+{
+  "name": "mijo-music-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node --check src/index.js && node --check src/aiDj.js && node --check src/ytDlpFormats.js && node --check src/ytDlpLimiter.js",
+    "dev": "node --watch src/index.js",
+    "start": "node src/index.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^5.1.0"
+  }
+}

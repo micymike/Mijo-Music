@@ -1,0 +1,12 @@
+node_modules
+.next
+dist
+.git
+.gitignore
+coverage
+npm-debug.log*
+.env*
+!.env.example
+generated_images/
+.DS_Store
+desktop/dist

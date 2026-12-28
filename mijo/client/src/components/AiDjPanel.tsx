@@ -1,0 +1,781 @@
+"use client";
+
+import {
+  ArrowDown,
+  ArrowUp,
+  Bot,
+  Flame,
+  ListMusic,
+  LoaderCircle,
+  Mic,
+  Play,
+  Plus,
+  Send,
+  Sparkles,
+  Square,
+  Trash,
+  X,
+  Zap,
+} from "lucide-react";
+import { useRef, useState } from "react";
+import {
+  isAiStage,
+  STAGE_LABELS,
+  type AiDjResponse,
+  type AiSetQueueItem,
+  type AiSetStep,
+  type TrackFx,
+} from "../lib/aiDj";
+import type { TrackResult } from "../lib/tracks";
+import { OPTIMIZER_PRESETS } from "../lib/audio/AudioEngine";
+import TrackArtwork from "./TrackArtwork";
+import { topArtists, type TasteProfile } from "../utils/tasteProfile";
+import { apiRequest } from "../lib/api";
+import { useMijoVoiceAssistant } from "../hooks/useMijoVoiceAssistant";
+
+const MAX_SETLIST_TRACKS = 24;
+
+const stageIcon = (stage: string) => {
+  if (!isAiStage(stage)) return <Zap size={11} />;
+  if (stage === "peak") return <Flame size={11} />;
+  if (stage === "build") return <Sparkles size={11} />;
+  return <Zap size={11} />;
+};
+
+function formatTime(seconds: number | null): string {
+  if (!seconds || !Number.isFinite(seconds)) return "YouTube";
+  return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+}
+
+export default function AiDjPanel({
+  open,
+  activated,
+  onActivate,
+  loadingId,
+  searchTracks,
+  onClose,
+  onPlayTrack,
+  onPlayVoiceTrack,
+  onRunSet,
+  onSavePlaylist,
+  onAddToPlaylist,
+  aiQueue,
+  aiQueueIndex,
+  onStopSet,
+  tasteProfile,
+  onVoiceVolumeDuck,
+  onVoiceVolumeRestore,
+}: {
+  open: boolean;
+  activated: boolean;
+  onActivate: () => void;
+  loadingId: string | null;
+  searchTracks: (query: string) => Promise<TrackResult[]>;
+  onClose: () => void;
+  onPlayTrack: (track: TrackResult, fx: TrackFx) => Promise<boolean>;
+  onPlayVoiceTrack: (track: TrackResult) => Promise<boolean>;
+  onRunSet: (items: AiSetQueueItem[]) => void;
+  onSavePlaylist: (title: string, tracks: TrackResult[]) => void;
+  onAddToPlaylist: (track: TrackResult) => void;
+  aiQueue: AiSetQueueItem[];
+  aiQueueIndex: number;
+  onStopSet: () => void;
+  tasteProfile: TasteProfile | null;
+  onVoiceVolumeDuck: () => void;
+  onVoiceVolumeRestore: () => void;
+}) {
+  const [prompt, setPrompt] = useState("");
+  const [setlist, setSetlist] = useState<string[]>([]);
+  const [trackInput, setTrackInput] = useState("");
+  const [includeBridges, setIncludeBridges] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [resolvingPlay, setResolvingPlay] = useState(false);
+  const [resolvingSet, setResolvingSet] = useState(false);
+  const [error, setError] = useState("");
+  const [response, setResponse] = useState<AiDjResponse | null>(null);
+  const [resolvedPlay, setResolvedPlay] = useState<TrackResult | null>(null);
+  const [resolvedSteps, setResolvedSteps] = useState<Array<TrackResult | null>>(
+    [],
+  );
+  const busyRef = useRef(false);
+  const voice = useMijoVoiceAssistant({
+    active: open && activated,
+    searchTracks,
+    onPlayTrack: onPlayVoiceTrack,
+    onDuckVolume: onVoiceVolumeDuck,
+    onRestoreVolume: onVoiceVolumeRestore,
+    onCommand: setPrompt,
+    onError: setError,
+  });
+
+  const addTrack = () => {
+    const value = trackInput.trim();
+    if (!value) return;
+    if (setlist.length >= MAX_SETLIST_TRACKS) {
+      setError(`Setlists are limited to ${MAX_SETLIST_TRACKS} tracks.`);
+      return;
+    }
+    setSetlist((current) => [...current, value]);
+    setTrackInput("");
+  };
+
+  const moveTrack = (index: number, direction: -1 | 1) => {
+    setSetlist((current) => {
+      const nextIndex = index + direction;
+      if (nextIndex < 0 || nextIndex >= current.length) return current;
+      const next = [...current];
+      [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
+      return next;
+    });
+  };
+
+  const removeTrack = (index: number) => {
+    setSetlist((current) => current.filter((_, itemIndex) => itemIndex !== index));
+  };
+
+  const resolvePlayRequest = async (query: string) => {
+    setResolvingPlay(true);
+    try {
+      const tracks = await searchTracks(query);
+      const track = tracks[0] ?? null;
+      setResolvedPlay(track);
+      if (!track) {
+        setError(
+          `I couldn't find “${query}” on YouTube. Try another title or artist.`,
+        );
+      }
+    } catch (reason) {
+      setResolvedPlay(null);
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "Could not resolve that request through YouTube search.",
+      );
+    } finally {
+      setResolvingPlay(false);
+    }
+  };
+
+  const resolveSetSteps = async (steps: AiSetStep[]) => {
+    const results: Array<TrackResult | null> = steps.map(() => null);
+    setResolvedSteps(results);
+    setResolvingSet(true);
+    let cursor = 0;
+
+    const worker = async () => {
+      while (cursor < steps.length) {
+        const index = cursor;
+        cursor += 1;
+        const step = steps[index];
+        if (!step) continue;
+        try {
+          const tracks = await searchTracks(step.track);
+          results[index] = tracks[0] ?? null;
+        } catch {
+          results[index] = null;
+        }
+        setResolvedSteps([...results]);
+      }
+    };
+
+    try {
+      await Promise.all([worker(), worker()]);
+    } finally {
+      setResolvingSet(false);
+    }
+  };
+
+  const runRequest = async (options?: {
+    workflow?: "vibe" | "setlist";
+    message?: string;
+  }) => {
+    if (!activated) {
+      setError("Activate MiJo to start a voice or playlist request.");
+      return;
+    }
+    if (busyRef.current) return;
+    const workflow =
+      options?.workflow ?? (setlist.length > 0 ? "setlist" : "vibe");
+    const message =
+      (options?.message ?? prompt).trim() ||
+      (workflow === "setlist"
+        ? "Make this a high-vibe set in this exact order."
+        : "");
+    const orderedTracks = workflow === "setlist" ? setlist : [];
+
+    if (workflow === "setlist" && orderedTracks.length === 0) {
+      setError("Add at least one track to the order builder first.");
+      return;
+    }
+    if (!message && orderedTracks.length === 0) {
+      setError("Ask for a song or vibe, or add tracks to the order builder.");
+      return;
+    }
+
+    busyRef.current = true;
+    setBusy(true);
+    setError("");
+    setResponse(null);
+    setResolvedPlay(null);
+    setResolvedSteps([]);
+
+    try {
+      const { data } = await apiRequest<AiDjResponse>(
+        "/api/ai-dj",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            message,
+            orderedTracks: orderedTracks.length > 0 ? orderedTracks : undefined,
+            includeBridges,
+            workflow,
+            selectedGenres: tasteProfile?.selectedGenres ?? [],
+            genreAffinities: tasteProfile?.genreAffinities ?? {},
+            recentSearches: tasteProfile?.recentSearches ?? [],
+            topArtists: tasteProfile
+              ? topArtists(tasteProfile, 6).map((artist) => artist.name)
+              : [],
+          }),
+        },
+        { fallbackMessage: "The AI DJ request failed." },
+      );
+      if (!data?.action) throw new Error("The AI DJ returned an unexpected response.");
+      setResponse(data);
+
+      if (data.action.type === "play_request") {
+        await resolvePlayRequest(data.action.query);
+      } else {
+        await resolveSetSteps(data.action.steps);
+      }
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "Could not reach the AI DJ service.",
+      );
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  };
+
+  const retryStep = async (index: number, step: AiSetStep) => {
+    try {
+      const tracks = await searchTracks(step.track);
+      setResolvedSteps((current) => {
+        const next = [...current];
+        next[index] = tracks[0] ?? null;
+        return next;
+      });
+    } catch {
+      setResolvedSteps((current) => {
+        const next = [...current];
+        next[index] = null;
+        return next;
+      });
+    }
+  };
+
+  const runOrderedSet = async () => {
+    if (!response || response.action.type !== "high_vibe_set" || busy) return;
+    const steps = response.action.steps;
+    if (steps.length === 0) {
+      setError("This set has no steps to run.");
+      return;
+    }
+
+    setBusy(true);
+    setError("");
+    const results = [...resolvedSteps];
+    const items: AiSetQueueItem[] = [];
+
+    try {
+      for (let index = 0; index < steps.length; index += 1) {
+        const step = steps[index];
+        if (!step) continue;
+        if (!results[index]) {
+          try {
+            const tracks = await searchTracks(step.track);
+            results[index] = tracks[0] ?? null;
+          } catch {
+            results[index] = null;
+          }
+          setResolvedSteps([...results]);
+        }
+        const track = results[index];
+        if (track) items.push({ track, step });
+      }
+
+      if (items.length === 0) {
+        setError("None of the set tracks could be resolved. Refine the track names.");
+        return;
+      }
+      if (items.length < steps.length) {
+        setError(
+          `${steps.length - items.length} track(s) could not be resolved and were skipped.`,
+        );
+      }
+      onRunSet(items);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const renderTrackActions = (track: TrackResult, fx: TrackFx) => (
+    <div className="ai-track-actions">
+      <button
+        type="button"
+        className="ai-play-music"
+        disabled={loadingId === track.id}
+        onClick={() => void onPlayTrack(track, fx)}
+      >
+        {loadingId === track.id ? (
+          <LoaderCircle className="spinner" size={10} />
+        ) : (
+          <Play size={10} fill="currentColor" />
+        )}{" "}
+        PLAY
+      </button>
+      <button type="button" onClick={() => onAddToPlaylist(track)}>
+        <Plus size={10} /> ADD
+      </button>
+    </div>
+  );
+
+  return (
+    <aside
+      className={`ai-drawer ${open ? "open" : ""}`}
+      aria-label="MiJo voice assistant"
+      aria-hidden={!open}
+    >
+      <header className="ai-drawer-head">
+        <div className="ai-drawer-title">
+          <span className="ai-mark">
+            <Bot size={19} />
+          </span>
+          <div>
+            <span className="eyebrow">MiJo · VOICE DJ</span>
+            <h2>
+              MiJo <small>VOICE ASSISTANT</small>
+            </h2>
+          </div>
+        </div>
+        <button
+          className="ai-close"
+          type="button"
+          onClick={onClose}
+          aria-label="Close MiJo"
+        >
+          <X size={17} />
+        </button>
+      </header>
+
+      <div className="ai-drawer-body">
+        {!activated && (
+          <section className="mijo-bot-activation" aria-label="Activate MiJo">
+            <span className="mijo-bot-activation-mark"><Bot size={28} /></span>
+            <span className="eyebrow">FIRST-TIME SETUP</span>
+            <h3>Activate MiJo</h3>
+            <p>
+              Ask for a song or vibe, tune optimizer presets, or turn an
+              ordered song list into a staged set or playlist.
+            </p>
+            <button type="button" onClick={onActivate}>
+              <Sparkles size={15} /> Activate MiJo
+            </button>
+          </section>
+        )}
+        {activated && (
+          <>
+        {aiQueue.length > 0 && (
+          <section className="ai-runner">
+            <div className="ai-runner-meta">
+              <span className="eyebrow">ORDERED SET RUNNING</span>
+              <b>
+                STEP {Math.max(1, aiQueueIndex + 1)} / {aiQueue.length}
+              </b>
+              <small title={aiQueue[aiQueueIndex]?.track.title}>
+                {aiQueue[aiQueueIndex]?.track.title ?? "Waiting for player"}
+              </small>
+            </div>
+            <button type="button" onClick={onStopSet}>
+              <Square size={11} fill="currentColor" /> STOP
+            </button>
+          </section>
+        )}
+
+        <section className="ai-request">
+          <label className="ai-prompt-field">
+            <span className="eyebrow">ASK MiJo FOR A TRACK OR VIBE</span>
+            <textarea
+              value={prompt}
+              onChange={(event) => setPrompt(event.target.value)}
+              rows={3}
+              placeholder="e.g. Play Alone by Alan Walker with deep bass, or build me a workout playlist."
+            />
+          </label>
+
+          <div className="ai-voice-control">
+            <span
+              className={`ai-voice-mark ${voice.listening ? "listening" : ""}`}
+            >
+              <Mic size={14} />
+            </span>
+            <span className="ai-voice-status" aria-live="polite">
+              {voice.status}
+            </span>
+            <button
+              type="button"
+              className={`ai-voice-toggle ${voice.enabled ? "on" : ""}`}
+              onClick={voice.toggle}
+              disabled={!activated || !voice.supported}
+              aria-pressed={voice.enabled}
+              title={
+                voice.supported
+                  ? "Toggle hands-free wake-word listening"
+                  : "Voice control isn't supported in this browser."
+              }
+            >
+              <Mic size={12} /> Voice Wake: {voice.enabled ? "ON" : "OFF"}
+            </button>
+          </div>
+
+          <div className="ai-chips">
+            {[
+              "Play Alone by Alan Walker with deep bass",
+              "Build me a workout playlist",
+              "Play something bright and euphoric",
+            ].map((chip) => (
+              <button
+                key={chip}
+                type="button"
+                className="ai-chip"
+                onClick={() => setPrompt(chip)}
+              >
+                {chip}
+              </button>
+            ))}
+          </div>
+
+          <section className="ai-builder" aria-label="Custom track order">
+            <div className="ai-builder-head">
+              <div>
+                <span className="eyebrow">CUSTOM ORDER (OPTIONAL)</span>
+                <h3>
+                  {setlist.length} TRACK{setlist.length === 1 ? "" : "S"} · EXACT
+                  ORDER
+                </h3>
+              </div>
+              {setlist.length > 0 && (
+                <button
+                  type="button"
+                  className="ai-clear"
+                  onClick={() => setSetlist([])}
+                >
+                  CLEAR
+                </button>
+              )}
+            </div>
+
+            <div className="ai-add-row">
+              <input
+                type="text"
+                value={trackInput}
+                onChange={(event) => setTrackInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    addTrack();
+                  }
+                }}
+                placeholder="Add a song (artist – title)"
+                aria-label="Add a track to the custom order"
+              />
+              <button type="button" onClick={addTrack} aria-label="Add track">
+                <Plus size={14} /> ADD
+              </button>
+            </div>
+
+            <ol className="ai-setlist">
+              {setlist.map((track, index) => (
+                <li className="ai-setlist-row" key={`${track}-${index}`}>
+                  <span className="ai-setlist-index">{index + 1}</span>
+                  <span className="ai-setlist-name" title={track}>
+                    {track}
+                  </span>
+                  <span className="ai-setlist-actions">
+                    <button
+                      type="button"
+                      onClick={() => moveTrack(index, -1)}
+                      disabled={index === 0}
+                      aria-label={`Move ${track} up`}
+                    >
+                      <ArrowUp size={12} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => moveTrack(index, 1)}
+                      disabled={index === setlist.length - 1}
+                      aria-label={`Move ${track} down`}
+                    >
+                      <ArrowDown size={12} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeTrack(index)}
+                      aria-label={`Remove ${track}`}
+                    >
+                      <Trash size={12} />
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ol>
+            {setlist.length === 0 && (
+              <p className="ai-hint">
+                Add songs in the order you want them played, then generate a
+                staged set without reordering your list.
+              </p>
+            )}
+          </section>
+
+          <label className="ai-checkbox">
+            <input
+              type="checkbox"
+              checked={includeBridges}
+              onChange={(event) => setIncludeBridges(event.target.checked)}
+            />
+            Suggest bridge / follow-up tracks
+          </label>
+
+          <div className="ai-actions">
+            <button
+              type="button"
+              className="ai-primary"
+              onClick={() => void runRequest()}
+              disabled={busy}
+            >
+              {busy ? (
+                <LoaderCircle className="spinner" size={15} />
+              ) : (
+                <Send size={14} />
+              )}
+              ASK MiJo
+            </button>
+            <button
+              type="button"
+              className="ai-secondary"
+              onClick={() => void runRequest({ workflow: "setlist" })}
+              disabled={busy || setlist.length === 0}
+            >
+              <Sparkles size={14} /> GENERATE SET
+            </button>
+          </div>
+        </section>
+
+        {error && (
+          <div className="ai-error" role="alert">
+            <span>{error}</span>
+            <button type="button" onClick={() => setError("")} aria-label="Dismiss">
+              <X size={13} />
+            </button>
+          </div>
+        )}
+
+        {response && (
+          <section className="ai-result">
+            <div className="ai-reply">
+              <Sparkles size={15} />
+              <p>{response.reply}</p>
+            </div>
+            <span className="ai-source">
+              {response.meta?.degraded
+                ? "LOCAL PLANNER · SET GEMINI_API_KEY FOR LLM REASONING"
+                : `GENERATED WITH ${(response.meta?.model ?? "GEMINI").toUpperCase()}`}
+            </span>
+
+            {response.action.type === "play_request" ? (
+              <div className="ai-play-result">
+                <div className="ai-result-head">
+                  <span className="eyebrow">PLAY REQUEST</span>
+                  <b>{response.action.query}</b>
+                </div>
+                <div className="ai-fx-flags">
+                  <span className={response.action.optimizer !== "flat" ? "on" : ""}>
+                    <Zap size={10} /> OPT{" "}
+                    {OPTIMIZER_PRESETS[response.action.optimizer]?.shortLabel ?? "FLAT"}
+                  </span>
+                </div>
+
+                {resolvingPlay ? (
+                  <div className="ai-resolving">
+                    <LoaderCircle className="spinner" size={14} /> Resolving through
+                    YouTube…
+                  </div>
+                ) : resolvedPlay ? (
+                  <article className="ai-resolved-track">
+                    <TrackArtwork
+                      className="ai-resolved-art"
+                      track={resolvedPlay}
+                      alt={`${resolvedPlay.title} artwork`}
+                    />
+                    <div className="ai-resolved-meta">
+                      <b title={resolvedPlay.title}>{resolvedPlay.title}</b>
+                      <small>
+                        {resolvedPlay.channelTitle} ·{" "}
+                        {formatTime(resolvedPlay.duration)}
+                      </small>
+                    </div>
+                    {renderTrackActions(resolvedPlay, {
+                      optimizer: response.action.optimizer,
+                    })}
+                  </article>
+                ) : (
+                  <p className="ai-hint">
+                    No matching track was found. Refine the request or use the
+                    Library search.
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="ai-set-result">
+                <div className="ai-result-head">
+                  <span className="eyebrow">HIGH VIBE SET</span>
+                  <b>{response.action.title}</b>
+                  <small>{response.action.vibe}</small>
+                </div>
+
+                <div className="ai-set-toolbar">
+                  <span>
+                    <ListMusic size={12} /> {response.action.steps.length} STEPS
+                    {resolvingSet ? " · RESOLVING…" : ""}
+                  </span>
+                  <button
+                    type="button"
+                    className="ai-primary ai-run-button"
+                    onClick={() => void runOrderedSet()}
+                    disabled={busy || resolvingSet}
+                  >
+                    {busy ? (
+                      <LoaderCircle className="spinner" size={13} />
+                    ) : (
+                      <Play size={12} fill="currentColor" />
+                    )}
+                    PLAY SET
+                  </button>
+                  <button
+                    type="button"
+                    className="ai-secondary ai-run-button"
+                    onClick={() =>
+                      onSavePlaylist(
+                        response.action.type === "high_vibe_set"
+                          ? response.action.title
+                          : "MiJo Set",
+                        resolvedSteps.filter(
+                          (item): item is TrackResult => item !== null,
+                        ),
+                      )
+                    }
+                    disabled={busy || resolvingSet || resolvedSteps.every((item) => item === null)}
+                  >
+                    <Plus size={12} /> SAVE PLAYLIST
+                  </button>
+                </div>
+
+                <ol className="ai-steps">
+                  {response.action.steps.map((step, index) => {
+                    const resolved = resolvedSteps[index] ?? null;
+                    const fx: TrackFx = {
+                      optimizer: step.optimizer,
+                    };
+                    return (
+                      <li
+                        className={`ai-step ai-stage-${step.stage}`}
+                        key={`${step.order}-${step.track}`}
+                      >
+                        <span className="ai-step-order">{step.order}</span>
+                        <div className="ai-step-body">
+                          <div className="ai-step-title">
+                            <b title={step.track}>{step.track}</b>
+                            <span className={`ai-stage-pill ai-stage-${step.stage}`}>
+                              {stageIcon(step.stage)}
+                              {STAGE_LABELS[step.stage] ?? step.stage}
+                            </span>
+                            <span className="ai-energy-value">{step.energy}/10</span>
+                          </div>
+                          <small className="ai-step-vibe">{step.vibe}</small>
+                          <div className="ai-energy-bar" aria-hidden="true">
+                            <i style={{ width: `${Math.max(0, Math.min(100, step.energy * 10))}%` }} />
+                          </div>
+                          <p className="ai-step-tip">{step.tip}</p>
+                          <p className="ai-step-cue">
+                            <b>MIX CUE</b> {step.transition}
+                          </p>
+                          {step.bridge && (
+                            <p className="ai-step-cue">
+                              <b>BRIDGE</b> {step.bridge}
+                            </p>
+                          )}
+                          {step.followUp && (
+                            <p className="ai-step-cue">
+                              <b>FOLLOW-UP</b> {step.followUp}
+                            </p>
+                          )}
+                          <div className="ai-step-fx">
+                            <span className={step.optimizer !== "flat" ? "on" : ""}>
+                              OPT {OPTIMIZER_PRESETS[step.optimizer]?.shortLabel ?? "FLAT"}
+                            </span>
+                          </div>
+
+                          {resolved ? (
+                            <article className="ai-resolved-track ai-step-resolved">
+                              <TrackArtwork
+                                className="ai-resolved-art"
+                                track={resolved}
+                                alt={`${resolved.title} artwork`}
+                              />
+                              <div className="ai-resolved-meta">
+                                <b title={resolved.title}>{resolved.title}</b>
+                                <small>
+                                  {resolved.channelTitle} ·{" "}
+                                  {formatTime(resolved.duration)}
+                                </small>
+                              </div>
+                              {renderTrackActions(resolved, fx)}
+                            </article>
+                          ) : (
+                            <div className="ai-step-unresolved">
+                              {resolvingSet ? (
+                                <>
+                                  <LoaderCircle className="spinner" size={12} />{" "}
+                                  Resolving through YouTube…
+                                </>
+                              ) : (
+                                <>
+                                  <span>No match found.</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => void retryStep(index, step)}
+                                  >
+                                    RETRY
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
+            )}
+          </section>
+        )}
+          </>
+        )}
+      </div>
+    </aside>
+  );
+}

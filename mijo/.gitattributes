@@ -1,0 +1,6 @@
+# Force LF line endings for deploy scripts and systemd units so they
+# survive Windows checkouts and run cleanly on Linux.
+*.sh text eol=lf
+*.service text eol=lf
+*.timer text eol=lf
+server/nginx/*.conf text eol=lf

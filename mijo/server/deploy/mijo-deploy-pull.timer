@@ -1,0 +1,11 @@
+[Unit]
+Description=MiJo Music Auto-Deploy Timer (every 3 minutes)
+Requires=mijo-deploy-pull.service
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=3min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target
