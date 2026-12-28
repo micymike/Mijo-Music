@@ -2560,7 +2560,7 @@ export default function AppShell() {
         snapshot={musicSnapshot}
         track={nowPlayingTrack}
         liked={nowPlayingTrack ? library.isLiked(nowPlayingTrack.id) : false}
-        loading={loadingId !== null}
+        loading={loadingId !== null || musicSnapshot?.isBuffering === true}
         shuffle={playback.shuffle}
         repeat={playback.repeat}
         volume={musicSnapshot?.volume ?? 1}
@@ -2593,7 +2593,7 @@ export default function AppShell() {
           snapshot={musicSnapshot}
           track={nowPlayingTrack}
           liked={nowPlayingTrack ? library.isLiked(nowPlayingTrack.id) : false}
-          loading={loadingId !== null}
+          loading={loadingId !== null || musicSnapshot?.isBuffering === true}
           onClose={() => setNowPlayingOpen(false)}
           onTogglePlayback={togglePlayback}
           onPrevious={() => void playPrevious()}

@@ -324,9 +324,9 @@ export default function NowPlayingView({
             <button type="button" aria-label="Next track" onClick={onNext}>
               <SkipForward size={19} />
             </button>
-            <span className={`music-now-state ${snapshot.isPlaying ? "active" : ""}`}>
+            <span className={`music-now-state ${snapshot.isPlaying && !loading ? "active" : ""}`}>
               <Volume2 size={14} />
-              {snapshot.isPlaying ? "PLAYING" : "PAUSED"}
+              {loading ? "LOADING" : snapshot.isPlaying ? "PLAYING" : "PAUSED"}
             </span>
           </div>
         </div>

@@ -24,6 +24,7 @@ export type MusicSnapshot = {
   position: number;
   buffered: number;
   isPlaying: boolean;
+  isBuffering: boolean;
   volume: number;
   optimizer: OptimizerSnapshot;
 };
@@ -45,6 +46,7 @@ export class MusicEngine {
   private channelTitle: string | null = null;
   private thumbnail: string | null = null;
   private playing = false;
+  private buffering = false;
   private volume = 1;
   private streaming = false;
   private smoothTransitions = true;
@@ -99,21 +101,34 @@ export class MusicEngine {
     element.addEventListener("ended", () => {
       if (!this.streaming) return;
       this.playing = false;
+      this.buffering = false;
       this.onEnded?.();
     });
     element.addEventListener("timeupdate", () => {
       if (!this.streaming || !this.playing) return;
       this.applyFadeGain();
     });
+    element.addEventListener("loadstart", () => {
+      this.buffering = true;
+    });
     element.addEventListener("waiting", () => {
+      this.buffering = true;
       console.debug("[audio] Music stream buffering (waiting for data).");
     });
     element.addEventListener("stalled", () => {
+      this.buffering = true;
       console.debug("[audio] Music stream stalled (network).");
+    });
+    element.addEventListener("playing", () => {
+      this.buffering = false;
+    });
+    element.addEventListener("canplay", () => {
+      if (!this.playing) this.buffering = false;
     });
     element.addEventListener("error", () => {
       if (!this.streaming || !element.error) return;
       this.playing = false;
+      this.buffering = false;
       this.onPlaybackError?.(
         new Error(
           element.error.message ||
@@ -159,6 +174,7 @@ export class MusicEngine {
     const element = this.createMediaElement();
     element.src = url;
     element.load();
+    this.buffering = true;
     this.streaming = true;
     this.optimizer.resetLoudness();
     this.durationHint =
@@ -202,6 +218,7 @@ export class MusicEngine {
     }
     void this.mediaElement.play().catch((reason: unknown) => {
       this.playing = false;
+      this.buffering = false;
       this.onPlaybackError?.(
         reason instanceof Error ? reason : new Error("Audio playback could not start."),
       );
@@ -212,6 +229,7 @@ export class MusicEngine {
     if (!this.mediaElement) return;
     this.mediaElement.pause();
     this.playing = false;
+    this.buffering = false;
   }
 
   togglePlayback(): void {
@@ -358,6 +376,7 @@ export class MusicEngine {
       position: this.position,
       buffered: this.buffered,
       isPlaying: this.playing,
+      isBuffering: this.buffering,
       volume: this.volume,
       optimizer: this.optimizer.getSnapshot(),
     };
