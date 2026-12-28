@@ -751,7 +751,7 @@ async function createAiDjResponse({
     meta: {
       source,
       model,
-      degraded: source !== "gemini",
+      degraded: source === "fallback",
       workflow,
     },
   };
