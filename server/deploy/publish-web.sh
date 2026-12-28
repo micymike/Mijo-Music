@@ -28,9 +28,19 @@ fi
 docker compose build web
 docker compose up -d --force-recreate web
 
-# Install + enable the vhost (idempotent; always refresh so upstream/port
-# changes from the repo reach the running nginx on every deploy)
-cp "$APP_DIR/nginx/$DOMAIN.conf" "/etc/nginx/sites-available/$VHOST"
+# Install + enable the vhost. Certbot edits the installed file in place to
+# add the TLS block, so NEVER overwrite it wholesale on deploy — that would
+# delete the 443 block on every auto-deploy. Install fresh only if missing;
+# otherwise sync just the upstream port from the repo conf.
+INSTALLED="/etc/nginx/sites-available/$VHOST"
+if [ ! -f "$INSTALLED" ]; then
+    cp "$APP_DIR/nginx/$DOMAIN.conf" "$INSTALLED"
+else
+    REPO_PORT=$(grep -oE 'server 127\.0\.0\.1:[0-9]+' "$APP_DIR/nginx/$DOMAIN.conf" | head -1 | grep -oE '[0-9]+$')
+    if [ -n "$REPO_PORT" ]; then
+        sed -i -E "s/server 127\\.0\\.0\\.1:[0-9]+;/server 127.0.0.1:${REPO_PORT};/" "$INSTALLED"
+    fi
+fi
 ln -sf "/etc/nginx/sites-available/$VHOST" "/etc/nginx/sites-enabled/$VHOST"
 
 echo "[$(date -Is)] Web: waiting for the client to answer..."

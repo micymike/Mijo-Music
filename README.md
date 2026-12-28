@@ -93,6 +93,7 @@ Then every push to `main` deploys itself within ~3 minutes. Manual runs: `bash /
 Notes:
 
 - `APP_URL` bakes into the web image at build time (`NEXT_PUBLIC_API_URL`), so changing it later requires rebuilding `web`.
+- The installed nginx vhost is edited in place by certbot (TLS block). `publish-web.sh` deliberately never overwrites it on deploy — it only syncs the upstream port — because a wholesale copy would delete the 443 block on every auto-deploy. Re-run `setup-vps.sh` after structural nginx changes in the repo.
 - `/api/*` proxies to the API container and everything else to the Next.js server. Expensive endpoints (`/api/search`, `/api/ai-dj`, `/api/download`, `/api/stream/prefetch`) are rate-limited per IP at both nginx (`limit_req` zones) and the API (`server/src/rateLimiter.js`). Stream range requests keep a generous ceiling because seeking legitimately bursts. The yt-dlp queue is bounded (50 waiting, 15s queue timeout) and MP3 transcodes are capped at 2 concurrent `ffmpeg` processes.
 - `.gitattributes` forces LF endings on the scripts and units; `setup-vps.sh` also re-applies the exec bit in case git did not preserve it.
 
