@@ -7,7 +7,8 @@ test("classifies track, timeout, rate-limit, download, and request failures", ()
     ["Requested format is not available", 422, "TRACK_UNAVAILABLE", false],
     ["This video is unavailable", 422, "TRACK_UNAVAILABLE", false],
     ["yt-dlp request timed out", 504, "UPSTREAM_TIMEOUT", true],
-    ["Sign in to confirm you’re not a bot", 503, "UPSTREAM_RATE_LIMITED", true],
+    ["Sign in to confirm you’re not a bot", 503, "UPSTREAM_AUTH_REQUIRED", false],
+    ["HTTP Error 429: Too Many Requests", 503, "UPSTREAM_RATE_LIMITED", true],
     ["ffmpeg exited with status 1", 502, "DOWNLOAD_FAILED", true],
     ["", 400, "INVALID_REQUEST", false, { code: "INVALID_REQUEST" }],
   ];

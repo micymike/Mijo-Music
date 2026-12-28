@@ -14,6 +14,12 @@ const ERROR_DETAILS = {
     message: "YouTube is temporarily limiting requests. Please try again later.",
     retryable: true,
   },
+  UPSTREAM_AUTH_REQUIRED: {
+    status: 503,
+    message:
+      "YouTube is blocking playback from this server (bot check). Server sign-in cookies need attention.",
+    retryable: false,
+  },
   RATE_LIMITED: {
     status: 429,
     message: "Too many requests. Please slow down and try again in a few seconds.",
@@ -80,7 +86,15 @@ export function classifyAudioError(error) {
     } else if (/timed?\s*out|timeout|aborterror|aborted/i.test(normalizedMessage)) {
       code = "UPSTREAM_TIMEOUT";
     } else if (
-      /sign in to confirm|bot.check|captcha|rate.limit|too many requests|http error 429|http 429|cookie.*(?:required|invalid|expired)|(?:required|invalid|expired).*cookie|http error 403|http 403/i.test(
+      /sign in to confirm|bot.check|captcha|cookie.*(?:required|invalid|expired)|(?:required|invalid|expired).*cookie/i.test(
+        message,
+      )
+    ) {
+      // Datacenter IPs get this wall until signed-in cookies are configured
+      // on the server. It is not a rate limit: retrying will not help.
+      code = "UPSTREAM_AUTH_REQUIRED";
+    } else if (
+      /rate.limit|too many requests|http error 429|http 429|http error 403|http 403/i.test(
         message,
       )
     ) {
