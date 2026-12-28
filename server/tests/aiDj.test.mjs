@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  buildAzureRequest,
   buildPrompt,
   detectOptimizerPreset,
   extractPlayQuery,
@@ -99,4 +100,43 @@ test("includes selected genres, affinities, and recent searches in AI DJ prompts
   assert.match(prompt, /Recent searches: UK drill mix \| Davido Afrobeats/);
   assert.match(prompt, /Top artists by repeat plays: Central Cee, Davido/);
   assert.match(prompt, /respect the explicit song, artist, vibe, or exact setlist request/);
+});
+
+test("builds a v1-style Azure chat request with the deployment as model", () => {
+  const { url, body } = buildAzureRequest({
+    baseUrl: "https://sasapay-ai.services.ai.azure.com/openai/v1",
+    deployment: "DeepSeek-V4-Flash",
+    systemInstruction: "SYS",
+    userPrompt: "USER",
+  });
+
+  assert.equal(
+    url,
+    "https://sasapay-ai.services.ai.azure.com/openai/v1/chat/completions",
+  );
+  assert.equal(body.model, "DeepSeek-V4-Flash");
+  assert.deepEqual(body.response_format, { type: "json_object" });
+  assert.deepEqual(
+    body.messages.map((m) => m.role),
+    ["system", "user"],
+  );
+  // No max-token param: DeepSeek and GPT-5-family deployments disagree on it.
+  assert.equal("max_tokens" in body, false);
+  assert.equal("max_completion_tokens" in body, false);
+});
+
+test("builds a classic deployment-style Azure request without a model field", () => {
+  const { url, body } = buildAzureRequest({
+    baseUrl: "https://example.openai.azure.com/",
+    deployment: "gpt-4.1-mini",
+    systemInstruction: "SYS",
+    userPrompt: "USER",
+  });
+
+  assert.equal(
+    url,
+    "https://example.openai.azure.com/openai/deployments/gpt-4.1-mini/chat/completions?api-version=2024-10-21",
+  );
+  assert.equal("model" in body, false);
+  assert.deepEqual(body.response_format, { type: "json_object" });
 });

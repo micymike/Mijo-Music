@@ -35,7 +35,9 @@ $env:GEMINI_MODEL = "gemini-2.5-flash" # optional
 npm run dev
 ```
 
-Without a key, the route automatically falls back to a deterministic local planner so the UI still works. The endpoint accepts:
+Without a key, the route automatically falls back to a deterministic local planner so the UI still works.
+
+If no Gemini key is set but Azure OpenAI is configured (`AZURE_OPENAI_API_KEY` + `AZURE_OPENAI_BASE_URL` + `AZURE_OPENAI_DEPLOYMENT`, with `AZURE_API_KEY` / `AZURE_BASE_URL` / `AZURE_MODEL` accepted as aliases — the naming the kids-semestra backend uses), the AI DJ calls that deployment instead (chat completions, JSON-object response mode, same normalization and local-planner fallback). Production currently borrows the kids-semestra Azure values (sasapay-ai resource, `DeepSeek-V4-Flash` deployment) via the VPS `.env` only — never committed. Note the shared-key caveats: rotating the Semestra Azure key requires updating MiJo's `.env` too, and MiJo's per-IP rate limit (10/min on `/api/ai-dj`) is what protects that shared quota from abuse. The endpoint accepts:
 
 ```json
 {

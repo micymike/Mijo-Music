@@ -502,6 +502,112 @@ function parseJsonResponse(text) {
   return JSON.parse(cleaned);
 }
 
+function getAzureConfig() {
+  const apiKey =
+    process.env.AZURE_OPENAI_API_KEY?.trim() ||
+    process.env.AZURE_API_KEY?.trim() ||
+    "";
+  const baseUrl = (
+    process.env.AZURE_OPENAI_BASE_URL?.trim() ||
+    process.env.AZURE_BASE_URL?.trim() ||
+    ""
+  ).replace(/\/+$/, "");
+  const deployment =
+    process.env.AZURE_OPENAI_DEPLOYMENT?.trim() ||
+    process.env.AZURE_MODEL?.trim() ||
+    "";
+  return apiKey && baseUrl && deployment ? { apiKey, baseUrl, deployment } : null;
+}
+
+export function buildAzureRequest({ baseUrl, deployment, systemInstruction, userPrompt }) {
+  const base = String(baseUrl ?? "").replace(/\/+$/, "");
+  const isV1Style = base.endsWith("/openai/v1");
+  const apiVersion =
+    process.env.AZURE_OPENAI_API_VERSION?.trim() || "2024-10-21";
+  const url = isV1Style
+    ? `${base}/chat/completions`
+    : `${base}/openai/deployments/${encodeURIComponent(deployment)}/chat/completions?api-version=${encodeURIComponent(apiVersion)}`;
+  const body = {
+    // No max-token param on purpose: DeepSeek and GPT-5-family deployments
+    // disagree on max_tokens vs max_completion_tokens, and the structured
+    // schema already bounds the output length.
+    ...(isV1Style ? { model: deployment } : {}),
+    messages: [
+      { role: "system", content: systemInstruction },
+      { role: "user", content: userPrompt },
+    ],
+    response_format: { type: "json_object" },
+    temperature: 1,
+  };
+  return { url, body };
+}
+
+async function callAzure({
+  message,
+  orderedTracks,
+  includeBridges,
+  workflow,
+  selectedGenres,
+  genreAffinities,
+  recentSearches,
+  topArtists,
+}) {
+  const config = getAzureConfig();
+  if (!config) throw new Error("Azure OpenAI is not configured.");
+
+  const { url, body } = buildAzureRequest({
+    baseUrl: config.baseUrl,
+    deployment: config.deployment,
+    systemInstruction: SYSTEM_INSTRUCTION,
+    userPrompt: buildPrompt({
+      message,
+      orderedTracks,
+      includeBridges,
+      workflow,
+      selectedGenres,
+      genreAffinities,
+      recentSearches,
+      topArtists,
+    }),
+  });
+  const isDeploymentStyle = url.includes("/deployments/");
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 20_000);
+
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(isDeploymentStyle
+          ? { "api-key": config.apiKey }
+          : { Authorization: `Bearer ${config.apiKey}` }),
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      const detail = (await response.text()).slice(0, 500);
+      throw new Error(
+        `Azure OpenAI request failed (${response.status})${detail ? `: ${detail}` : "."}`,
+      );
+    }
+
+    const data = await response.json();
+    const content = data?.choices?.[0]?.message?.content;
+    const text = Array.isArray(content)
+      ? content.map((part) => (typeof part?.text === "string" ? part.text : "")).join("")
+      : content;
+    if (typeof text !== "string" || !text.trim()) {
+      throw new Error("Azure OpenAI returned an empty response.");
+    }
+    return parseJsonResponse(text);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 async function callGemini({
   message,
   orderedTracks,
@@ -610,13 +716,33 @@ async function createAiDjResponse({
   let source = "fallback";
   let model = null;
 
-  try {
-    payload = await callGemini(context);
-    source = "gemini";
-    model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : "Unknown error.";
-    console.warn(`[ai-dj] Falling back to local planner: ${reason}`);
+  const providers = [];
+  if (process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim()) {
+    providers.push({
+      source: "gemini",
+      model: process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash",
+      call: () => callGemini(context),
+    });
+  }
+  const azureConfig = getAzureConfig();
+  if (azureConfig) {
+    providers.push({
+      source: "azure",
+      model: azureConfig.deployment,
+      call: () => callAzure(context),
+    });
+  }
+
+  for (const provider of providers) {
+    try {
+      payload = await provider.call();
+      source = provider.source;
+      model = provider.model;
+      break;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "Unknown error.";
+      console.warn(`[ai-dj] ${provider.source} provider failed: ${reason}`);
+    }
   }
 
   const normalized = normalizePayload(payload, context);
