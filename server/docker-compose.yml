@@ -37,7 +37,8 @@ services:
     init: true
     stop_grace_period: 15s
     ports:
-      - "127.0.0.1:3000:3000"
+      # Host 3010 (container stays 3000): 3000 on this VPS is farmlink-app.
+      - "127.0.0.1:3010:3000"
     logging:
       driver: json-file
       options:

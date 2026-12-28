@@ -57,7 +57,7 @@ publish_web() {
 echo "[$(date -Is)] Deploy: waiting for health checks..."
 for i in $(seq 1 30); do
     if curl -sf http://127.0.0.1:5000/api/health > /dev/null 2>&1 \
-        && curl -sf http://127.0.0.1:3000/ > /dev/null 2>&1; then
+        && curl -sf http://127.0.0.1:3010/ > /dev/null 2>&1; then
         echo "[$(date -Is)] Deploy: services are healthy!"
         docker image prune -f > /dev/null 2>&1 || true
         (publish_web) || echo "[$(date -Is)] Web: WARNING - web publish failed (services unaffected)."

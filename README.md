@@ -77,13 +77,13 @@ On cloud/datacenter hosts (Render, Railway, VPS, etc.) YouTube may answer `yt-dl
 
 Deployment follows the Semestra backend pattern exactly: nginx terminates TLS on the host, `server/` runs as Docker Compose services (`web` + `api` bound to loopback only), and a systemd timer pulls `main` and rebuilds every 3 minutes.
 
-Live target: `https://mijo.semestra.co.ke` on VPS `169.58.230.71`.
+Live target: `https://mijo.semestra.co.ke` on VPS `173.249.6.219`.
 
 Layout: `server/docker-compose.yml` (web + api), `server/nginx/mijo.semestra.co.ke.conf` (HTTP vhost; certbot adds the TLS block), `server/deploy/` (`setup-vps.sh` one-time bootstrap, `deploy-pull.sh` auto-deploy, `publish-web.sh` client-only republish, `mijo-deploy-pull.service` / `.timer` systemd units, `.env.example`).
 
 One-time setup (as root on the VPS):
 
-1. Point the `mijo.semestra.co.ke` DNS A record at `169.58.230.71`.
+1. Point the `mijo.semestra.co.ke` DNS A record at `173.249.6.219`.
 2. Push `main` to `micymike/Mijo-Music` (this repo's root is the app root — `client/`, `server/`, `desktop/` live at the top level). On the VPS, generate a repo-scoped read-only deploy key (`ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_mijo_ro -N ""`), add the **public** key under the repo's Settings → Deploy keys with write access **unchecked**, then `git clone git@github.com:micymike/Mijo-Music.git /root/mijo`. Never put an account-wide SSH key on the server.
 3. `cd /root/mijo/server`, `cp deploy/.env.example .env`, and fill it in: `APP_URL` (`https://mijo.semestra.co.ke`), `FRONTEND_URL` (same origin, for API CORS), `GEMINI_API_KEY` (recommended; the AI DJ falls back to the local planner without it), and `YOUTUBE_COOKIES_BASE64` (required on datacenter IPs — export cookies from a dedicated burner YouTube account, never your main account, in Netscape format, base64-encode the file, paste the single line).
 4. `bash deploy/setup-vps.sh` — installs Docker/nginx/certbot, configures nginx, builds and starts the services, requests the TLS certificate, and enables the auto-deploy timer. If `.env` is missing it copies the template and stops so you can fill it in; re-run after editing.

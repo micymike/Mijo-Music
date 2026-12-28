@@ -28,15 +28,14 @@ fi
 docker compose build web
 docker compose up -d --force-recreate web
 
-# Install + enable the vhost once (idempotent)
-if [ ! -f "/etc/nginx/sites-available/$VHOST" ]; then
-    cp "$APP_DIR/nginx/$DOMAIN.conf" "/etc/nginx/sites-available/$VHOST"
-fi
+# Install + enable the vhost (idempotent; always refresh so upstream/port
+# changes from the repo reach the running nginx on every deploy)
+cp "$APP_DIR/nginx/$DOMAIN.conf" "/etc/nginx/sites-available/$VHOST"
 ln -sf "/etc/nginx/sites-available/$VHOST" "/etc/nginx/sites-enabled/$VHOST"
 
 echo "[$(date -Is)] Web: waiting for the client to answer..."
 for i in $(seq 1 30); do
-    if curl -sf http://127.0.0.1:3000/ > /dev/null 2>&1; then
+    if curl -sf http://127.0.0.1:3010/ > /dev/null 2>&1; then
         echo "[$(date -Is)] Web: published and healthy."
         nginx -t && systemctl reload nginx
         exit 0
