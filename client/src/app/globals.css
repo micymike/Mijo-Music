@@ -2108,3 +2108,109 @@ button:focus-visible, input:focus-visible { outline: 1px solid var(--cyan); outl
   font-size: 13px; resize: vertical;
 }
 .trow-icon-btn.copied { color: var(--cyan); }
+
+/* Listening room (2026-12-29) */
+.room-page { display: flex; flex-direction: column; gap: 16px; }
+.room-members { display: flex; flex-wrap: wrap; gap: 12px; }
+.room-member { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 52px; }
+.room-member small { color: var(--muted); font-size: 9px; font-weight: 600; letter-spacing: .04em; }
+.room-avatar {
+  width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+  color: #06181a; font-size: 16px; font-weight: 800; border: 2px solid rgba(255,255,255,.25);
+}
+.room-invite {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
+}
+.room-invite code {
+  flex: 1 1 200px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--cyan); font-size: 12px;
+}
+.room-now {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
+}
+.room-now-art { width: 56px; height: 56px; border-radius: 8px; object-fit: cover; flex: 0 0 auto; }
+.room-now-meta { flex: 1 1 180px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.room-now-meta b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.room-now-meta small { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-now-controls { display: flex; align-items: center; gap: 8px; }
+.room-now-controls button {
+  display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%;
+  border: 0; background: transparent; color: var(--text); cursor: pointer;
+}
+.room-progress { flex: 1 1 100%; display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+.room-progress-bar { flex: 1; height: 5px; border-radius: 999px; background: var(--surface-raised); overflow: hidden; }
+.room-progress-bar > span { display: block; height: 100%; background: var(--cyan); border-radius: 999px; }
+.room-empty { color: var(--muted); font-size: 13px; }
+.room-search { display: flex; align-items: center; gap: 8px; }
+.room-search input {
+  flex: 1 1 200px; min-width: 0; background: var(--surface-raised); border: 1px solid var(--line);
+  border-radius: 8px; color: var(--text); padding: 10px 12px; font-size: 13px;
+}
+.room-results { display: flex; flex-direction: column; gap: 4px; }
+.room-result-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  background: transparent; border: 0; border-radius: 8px; padding: 6px 8px; cursor: pointer; color: var(--text);
+}
+.room-result-row:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.room-result-art { width: 44px; height: 44px; border-radius: 6px; object-fit: cover; flex: 0 0 auto; }
+.room-result-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.room-result-meta b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; }
+.room-result-meta small { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-result-duration { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.room-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Listening room upgrade (2026-12-29): cards, avatars, invite pill, search field */
+.room-page { gap: 18px; max-width: 880px; margin: 0 auto; width: 100%; }
+.room-card {
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: 14px; padding: 16px 18px;
+}
+.room-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.room-section-head b { font-size: 13px; font-weight: 700; letter-spacing: .02em; }
+.room-section-head small { color: var(--muted); font-size: 11px; }
+.room-member { flex: 0 0 auto; width: 62px; text-align: center; }
+.room-member small { display: block; max-width: 62px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-avatar {
+  flex: 0 0 auto; width: 48px; height: 48px; font-size: 17px; margin: 0 auto;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .22);
+}
+.room-avatar-self { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.room-host-pill {
+  display: inline-block; margin-top: 2px; padding: 1px 6px; border-radius: 999px;
+  background: var(--cyan); color: #06181a; font-size: 8px; font-weight: 800; letter-spacing: .08em;
+}
+.room-invite { flex-direction: column; align-items: stretch; gap: 10px; }
+.room-invite-head { display: flex; flex-direction: column; gap: 3px; }
+.room-invite-head b { font-size: 13px; }
+.room-invite-head small { color: var(--muted); font-size: 11px; }
+.room-invite-row { display: flex; gap: 10px; align-items: center; }
+.room-invite-row code {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  background: var(--surface-raised); border: 1px solid var(--line); border-radius: 8px;
+  padding: 9px 12px; color: var(--cyan); font-size: 12px;
+}
+.room-invite-row .app-info-button { flex: 0 0 auto; }
+.room-now {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--cyan) 14%, var(--surface)), var(--surface));
+  border-color: color-mix(in srgb, var(--cyan) 35%, var(--line));
+}
+.room-now-art { width: 64px; height: 64px; border-radius: 10px; }
+.room-search { align-items: stretch; }
+.room-search-field { position: relative; flex: 1 1 220px; min-width: 0; display: flex; align-items: center; }
+.room-search-field > svg { position: absolute; left: 12px; color: var(--muted); pointer-events: none; }
+.room-search-field input { width: 100%; padding-left: 38px; }
+.room-empty {
+  display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center;
+  border: 1px dashed var(--line); border-radius: 14px; padding: 28px 16px;
+  color: var(--muted); font-size: 13px;
+}
+.room-empty svg { color: var(--cyan); }
+.room-empty b { color: var(--text); font-size: 14px; }
+.room-actions { justify-content: space-between; }
+@media (max-width: 640px) {
+  .room-invite-row { flex-direction: column; align-items: stretch; }
+  .room-invite-row .app-info-button { justify-content: center; }
+  .room-now-art { width: 52px; height: 52px; }
+}

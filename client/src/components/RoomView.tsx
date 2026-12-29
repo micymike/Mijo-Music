@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Check,
   LoaderCircle,
+  Music2,
   Pause,
   Play,
   Rewind,
@@ -138,38 +139,49 @@ export default function RoomView({
         </p>
       </header>
 
-      <div className="room-members" aria-label="People in this room">
-        {members.map((member) => (
-          <span key={member.clientId} className="room-member" title={member.clientId}>
-            <span
-              className="room-avatar"
-              style={{ background: avatarColor(member.clientId) }}
-            >
-              {avatarInitial(member.clientId)}
+      <section className="room-card" aria-label="People in this room">
+        <div className="room-section-head">
+          <b>In this room</b>
+          <small>{members.length} listening</small>
+        </div>
+        <div className="room-members">
+          {members.map((member) => (
+            <span key={member.clientId} className="room-member" title={member.clientId}>
+              <span
+                className={`room-avatar${member.clientId === ownId ? " room-avatar-self" : ""}`}
+                style={{ background: avatarColor(member.clientId) }}
+              >
+                {avatarInitial(member.clientId)}
+              </span>
+              <small>
+                {member.clientId === ownId
+                  ? "You"
+                  : member.isHost
+                    ? "Host"
+                    : member.clientId.slice(0, 8)}
+              </small>
+              {member.isHost && <span className="room-host-pill">HOST</span>}
             </span>
-            <small>
-              {member.clientId === ownId
-                ? member.isHost
-                  ? "You · Host"
-                  : "You"
-                : member.isHost
-                  ? "Host"
-                  : member.clientId.slice(0, 8)}
-            </small>
-          </span>
-        ))}
-      </div>
+          ))}
+        </div>
+      </section>
 
-      <div className="room-invite">
-        <button type="button" className="app-info-button primary" onClick={() => void copyInvite()}>
-          {copied ? <Check size={14} /> : <Users size={14} />}{" "}
-          {copied ? "Invite link copied!" : "Click here to copy the invite link"}
-        </button>
-        <code title={buildRoomShareUrl(code)}>{buildRoomShareUrl(code)}</code>
-      </div>
+      <section className="room-card room-invite" aria-label="Invite friends">
+        <div className="room-invite-head">
+          <b>Invite friends</b>
+          <small>Anyone with this link joins this room instantly — no account needed.</small>
+        </div>
+        <div className="room-invite-row">
+          <code title={buildRoomShareUrl(code)}>{buildRoomShareUrl(code)}</code>
+          <button type="button" className="app-info-button primary" onClick={() => void copyInvite()}>
+            {copied ? <Check size={14} /> : <Users size={14} />}{" "}
+            {copied ? "Link copied!" : "Click here to copy the invite link"}
+          </button>
+        </div>
+      </section>
 
       {track ? (
-        <div className="room-now">
+        <div className="room-card room-now">
           <TrackArtwork className="room-now-art" track={track} alt="" loading="lazy" />
           <div className="room-now-meta">
             <b title={track.title}>{track.title}</b>
@@ -204,20 +216,24 @@ export default function RoomView({
           </div>
         </div>
       ) : (
-        <p className="room-empty">
-          No track yet — search together below and pick a song 🎶
-        </p>
+        <div className="room-empty">
+          <Music2 size={26} aria-hidden="true" />
+          <b>No track yet</b>
+          <span>Search together below and pick a song — it plays for everyone.</span>
+        </div>
       )}
 
       <form className="room-search" onSubmit={(e) => void submitSearch(e)}>
-        <Search size={16} aria-hidden="true" />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search together — results sync for everyone…"
-          aria-label="Search music together"
-        />
+        <div className="room-search-field">
+          <Search size={16} aria-hidden="true" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search together — results sync for everyone…"
+            aria-label="Search music together"
+          />
+        </div>
         <button type="submit" className="app-info-button primary" disabled={searching || !query.trim()}>
           {searching ? "Searching…" : "Search"}
         </button>
