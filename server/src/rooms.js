@@ -61,6 +61,7 @@ export function createRoomState({ code, hostClientId, track, now = Date.now() })
     baseAt: now,
     members: new Map([[hostClientId, now]]),
     listeners: new Set(),
+    lastSearch: null,
     createdAt: now,
     lastActivityAt: now,
     updatedAt: now,
@@ -87,6 +88,12 @@ export function roomPublicState(room, now = Date.now()) {
     positionNow: computeRoomPosition(room, now),
     serverNow: now,
     members: room.members.size,
+    membersList: [...room.members.entries()].map(([clientId, lastSeen]) => ({
+      clientId,
+      isHost: clientId === room.hostClientId,
+      lastSeen,
+    })),
+    lastSearch: room.lastSearch ?? null,
     updatedAt: room.updatedAt,
   };
 }
@@ -106,8 +113,18 @@ export function applyRoomCommand(room, command, now = Date.now()) {
   if (!command || typeof command !== "object") {
     throw Object.assign(new Error("Invalid room command."), { status: 400 });
   }
-  if (command.clientId !== room.hostClientId) {
-    throw Object.assign(new Error("Only the room host controls playback."), { status: 403 });
+  // Any member may DJ and search (rooms are jam sessions, not broadcasts);
+  // outsiders who never joined are rejected.
+  if (command.clientId !== room.hostClientId && !room.members.has(command.clientId)) {
+    throw Object.assign(new Error("Join the room before controlling playback."), { status: 403 });
+  }
+  if (command.action === "search") {
+    const query = typeof command.query === "string" ? command.query.trim().slice(0, 200) : "";
+    if (!query) throw Object.assign(new Error("Search query is empty."), { status: 400 });
+    room.lastSearch = { query, byClientId: command.clientId, at: now };
+    room.updatedAt = now;
+    room.lastActivityAt = now;
+    return room;
   }
   switch (command.action) {
     case "play":

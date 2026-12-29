@@ -2,6 +2,12 @@ import { apiUrl } from "./api.ts";
 import { getClientId } from "./analytics.ts";
 import type { TrackResult } from "./tracks.ts";
 
+export type RoomMember = {
+  clientId: string;
+  isHost: boolean;
+  lastSeen: number;
+};
+
 export type RoomState = {
   code: string;
   hostClientId: string;
@@ -15,6 +21,8 @@ export type RoomState = {
   positionNow: number;
   serverNow: number;
   members: number;
+  membersList: RoomMember[];
+  lastSearch: { query: string; byClientId: string; at: number } | null;
   updatedAt: number;
 };
 
@@ -60,18 +68,22 @@ function jsonPost(body: Record<string, unknown>): RequestInit {
   };
 }
 
-export async function createRoom(track: TrackResult): Promise<RoomState> {
+export async function createRoom(track?: TrackResult | null): Promise<RoomState> {
   return roomRequest<RoomState>(
     "/api/rooms",
     jsonPost({
       clientId: getClientId(),
-      track: {
-        id: track.id,
-        title: track.title,
-        artist: track.channelTitle,
-        thumbnail: track.thumbnail,
-        duration: track.duration,
-      },
+      ...(track
+        ? {
+            track: {
+              id: track.id,
+              title: track.title,
+              artist: track.channelTitle,
+              thumbnail: track.thumbnail,
+              duration: track.duration,
+            },
+          }
+        : {}),
     }),
   );
 }
@@ -90,9 +102,10 @@ export async function fetchRoomState(code: string): Promise<RoomState> {
 export async function sendRoomCommand(
   code: string,
   command: {
-    action: "play" | "pause" | "seek" | "track";
+    action: "play" | "pause" | "seek" | "track" | "search";
     position?: number;
     playing?: boolean;
+    query?: string;
     track?: TrackResult;
   },
 ): Promise<RoomState> {

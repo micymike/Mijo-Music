@@ -64,12 +64,38 @@ test("track command replaces the current track and plays by default", () => {
   assert.equal(computeRoomPosition(room, 4000), 6);
 });
 
-test("only the host may control playback", () => {
+test("members may control playback and search; outsiders may not", () => {
   const room = createRoomState({ code: "ABC234", hostClientId: HOST, track: TRACK, now: 0 });
+  room.members.set("guest-client-99", 0);
+
+  // Member DJ-ing works (jam-session semantics).
+  applyRoomCommand(room, { clientId: "guest-client-99", action: "play", position: 5 }, 1000);
+  assert.equal(room.playing, true);
+
+  // Member search is recorded for broadcast to the room.
+  applyRoomCommand(room, { clientId: "guest-client-99", action: "search", query: "afrobeats mix" }, 2000);
+  assert.deepEqual(room.lastSearch, { query: "afrobeats mix", byClientId: "guest-client-99", at: 2000 });
+
+  // Empty search is rejected.
   assert.throws(
-    () => applyRoomCommand(room, { clientId: "guest-client-99", action: "pause" }, 1000),
-    (error) => error.status === 403 && /host/i.test(error.message),
+    () => applyRoomCommand(room, { clientId: HOST, action: "search", query: "  " }, 3000),
+    (error) => error.status === 400,
   );
+
+  // Non-members are rejected for everything.
+  assert.throws(
+    () => applyRoomCommand(room, { clientId: "outsider-00001", action: "pause" }, 1000),
+    (error) => error.status === 403,
+  );
+});
+
+test("rooms can be created without a track and list their members", () => {
+  const room = createRoomState({ code: "ABC234", hostClientId: HOST, track: null, now: 0 });
+  assert.equal(room.trackId, null);
+  const state = roomPublicState(room, 1000);
+  assert.equal(state.members, 1);
+  assert.deepEqual(state.membersList, [{ clientId: HOST, isHost: true, lastSeen: 0 }]);
+  assert.equal(state.lastSearch, null);
 });
 
 test("public state carries positionNow and member count", () => {

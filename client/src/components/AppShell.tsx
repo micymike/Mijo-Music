@@ -52,8 +52,10 @@ import {
   parseRoomCode,
   sendRoomCommand,
   subscribeRoom,
+  type RoomMember,
   type RoomState,
 } from "../lib/room";
+import RoomView from "./RoomView";
 import { trackEvent } from "../lib/analytics";
 import AiDjPanel from "./AiDjPanel";
 import AboutPanel from "./AboutPanel";
@@ -194,6 +196,7 @@ export type AppView =
   | { name: "queue" }
   | { name: "sound" }
   | { name: "settings" }
+  | { name: "room" }
   | { name: "about" };
 
 type PlayContext =
@@ -243,6 +246,8 @@ export default function AppShell() {
   const [roomCode, setRoomCode] = useState<string | null>(null);
   const [roomIsHost, setRoomIsHost] = useState(false);
   const [roomMembers, setRoomMembers] = useState(0);
+  const [roomMembersList, setRoomMembersList] = useState<RoomMember[]>([]);
+  const [roomState, setRoomState] = useState<RoomState | null>(null);
   const roomRef = useRef<{ code: string | null; isHost: boolean }>({
     code: null,
     isHost: false,
@@ -1006,6 +1011,40 @@ export default function AppShell() {
     [importEntries],
   );
 
+  const handleRoomSearchLocal = useCallback(
+    async (query: string) => {
+      const code = roomRef.current.code;
+      if (code) {
+        void sendRoomCommand(code, { action: "search", query }).catch(
+          () => undefined,
+        );
+      }
+      return fetchTracks(query);
+    },
+    [fetchTracks],
+  );
+
+  const handleRoomSearchRemote = useCallback(
+    async (query: string) => fetchTracks(query),
+    [fetchTracks],
+  );
+
+  const handleRoomPlay = useCallback(
+    async (track: TrackResult) => {
+      await loadMusicTrack(track);
+      const code = roomRef.current.code;
+      if (!code) return;
+      const snap = musicEngineRef.current?.getSnapshot();
+      await sendRoomCommand(code, {
+        action: "track",
+        track,
+        position: snap?.position ?? 0,
+        playing: true,
+      }).catch(() => undefined);
+    },
+    [loadMusicTrack],
+  );
+
   // Shared links: ?track=<videoId> auto-loads that track; #playlist=<encoded>
   // resolves the shared playlist into the local library and opens it.
   useEffect(() => {
@@ -1078,35 +1117,40 @@ export default function AppShell() {
   const startRoom = useCallback(async () => {
     const music = musicEngineRef.current;
     const snap = music?.getSnapshot();
-    if (!music || !snap?.trackId) {
-      setError("Play a track first, then start a listening room.");
-      return;
-    }
     try {
-      const trackForRoom = {
-        id: snap.trackId,
-        title: snap.title,
-        channelTitle: snap.channelTitle ?? "",
-        thumbnail: snap.thumbnail,
-        duration: snap.duration || null,
-        ecosystemQuery: "",
-      };
+      // No track required: the room opens empty and fills up as you search
+      // and play together inside it.
+      const trackForRoom = snap?.trackId
+        ? {
+            id: snap.trackId,
+            title: snap.title,
+            channelTitle: snap.channelTitle ?? "",
+            thumbnail: snap.thumbnail,
+            duration: snap.duration || null,
+            ecosystemQuery: "",
+          }
+        : null;
       const state = await createRoom(trackForRoom);
       setRoomCode(state.code);
       setRoomIsHost(true);
       setRoomMembers(state.members);
+      setRoomMembersList(state.membersList ?? []);
+      setRoomState(state);
       // One tap = create + copy invite, ready to paste to friends.
       try {
         await navigator.clipboard.writeText(buildRoomShareUrl(state.code));
       } catch {
-        // Room is live regardless; the link can be copied again anytime.
+        // Room is live regardless; the room page has a big copy button too.
       }
-      await sendRoomCommand(state.code, {
-        action: "track",
-        track: trackForRoom,
-        position: snap.position,
-        playing: snap.isPlaying,
-      }).catch(() => undefined);
+      if (trackForRoom) {
+        await sendRoomCommand(state.code, {
+          action: "track",
+          track: trackForRoom,
+          position: snap?.position ?? 0,
+          playing: snap?.isPlaying ?? false,
+        }).catch(() => undefined);
+      }
+      setView({ name: "room" });
     } catch (reason) {
       setError(
         reason instanceof Error ? reason.message : "Could not start a listening room.",
@@ -1120,6 +1164,9 @@ export default function AppShell() {
     setRoomCode(null);
     setRoomIsHost(false);
     setRoomMembers(0);
+    setRoomMembersList([]);
+    setRoomState(null);
+    setView({ name: "home" });
   }, []);
 
   const handleRoomButton = useCallback(async () => {
@@ -1150,6 +1197,9 @@ export default function AppShell() {
         setRoomCode(code);
         setRoomIsHost(false);
         setRoomMembers(state.members);
+        setRoomMembersList(state.membersList ?? []);
+        setRoomState(state);
+        setView({ name: "room" });
         await applyRoomState(state);
       } catch (reason) {
         setError(
@@ -1166,6 +1216,8 @@ export default function AppShell() {
       roomCode,
       (state) => {
         setRoomMembers(state.members);
+        setRoomMembersList(state.membersList ?? []);
+        setRoomState(state);
         if (!roomRef.current.isHost) void applyRoomState(state);
       },
       () => {
@@ -1173,6 +1225,9 @@ export default function AppShell() {
         setRoomCode(null);
         setRoomIsHost(false);
         setRoomMembers(0);
+        setRoomMembersList([]);
+        setRoomState(null);
+        setView({ name: "home" });
         setError("The listening room ended (host left).");
       },
     );
@@ -2960,6 +3015,23 @@ export default function AppShell() {
             engine={musicEngine}
             snapshot={musicSnapshot}
             onChange={refresh}
+          />
+        )}
+        {view.name === "room" && roomCode && (
+          <RoomView
+            code={roomCode}
+            isHost={roomIsHost}
+            members={roomMembersList}
+            state={roomState}
+            snapshot={musicSnapshot}
+            track={nowPlayingTrack}
+            onSearchLocal={handleRoomSearchLocal}
+            onSearchRemote={handleRoomSearchRemote}
+            onPlayInRoom={handleRoomPlay}
+            onTogglePlayback={togglePlayback}
+            onRewind={rewindTenSeconds}
+            onLeaveRoom={() => void leaveRoomSession()}
+            onBack={() => setView({ name: "home" })}
           />
         )}
         {view.name === "settings" && (
