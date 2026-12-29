@@ -12,6 +12,10 @@ import {
   type GenreId,
   type TasteProfile,
 } from "../utils/tasteProfile";
+import {
+  importedPlayToTrack,
+  type ImportedPlay,
+} from "../lib/importHistory";
 
 const RECENTLY_PLAYED_KEY = "alhan-dj:recently-played:v1";
 
@@ -127,6 +131,20 @@ export function useTasteProfile(initialProfile?: TasteProfile | null) {
     [persist],
   );
 
+  // Batch-ingest imported listening history (YouTube/Spotify exports) into
+  // genre + artist affinities without touching recently-played.
+  const importTaste = useCallback(
+    (entries: ImportedPlay[]) => {
+      const current = profileRef.current;
+      let next: TasteProfile = current;
+      for (const entry of entries) {
+        next = recordTastePlay(next, importedPlayToTrack(entry));
+      }
+      persist({ ...next, recentlyPlayed: current.recentlyPlayed });
+    },
+    [persist],
+  );
+
   const clearRecentlyPlayed = useCallback(() => {
     const current = profileRef.current;
     persist({ ...current, recentlyPlayed: [] });
@@ -150,6 +168,7 @@ export function useTasteProfile(initialProfile?: TasteProfile | null) {
       toggleGenre,
       recordSearch,
       recordPlayed,
+      importTaste,
       clearRecentlyPlayed,
       clearRecentSearches,
     }),
@@ -162,6 +181,7 @@ export function useTasteProfile(initialProfile?: TasteProfile | null) {
       toggleGenre,
       recordSearch,
       recordPlayed,
+      importTaste,
       clearRecentlyPlayed,
       clearRecentSearches,
     ],

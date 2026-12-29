@@ -1,5 +1,7 @@
 "use client";
 
+import { useRef, useState, type ChangeEvent } from "react";
+
 import {
   ArrowRight,
   Bot,
@@ -9,8 +11,10 @@ import {
   Sparkles,
   Sun,
   Trash2,
+  Upload,
 } from "lucide-react";
 import { LOUDNESS_LEVEL_ORDER } from "../lib/audio/AudioEngine";
+import type { ImportSummary } from "../lib/importHistory";
 import type { PlaybackSettings } from "../utils/playbackSettings";
 
 export default function SettingsPanel({
@@ -26,6 +30,8 @@ export default function SettingsPanel({
   onThemeChange,
   playback,
   onPlaybackChange,
+  onImportFiles,
+  importStatus,
 }: {
   botActivated: boolean;
   onActivateBot: () => void;
@@ -39,7 +45,33 @@ export default function SettingsPanel({
   onThemeChange: (theme: "light" | "dark") => void;
   playback: PlaybackSettings;
   onPlaybackChange: (settings: PlaybackSettings) => void;
+  onImportFiles: (files: File[]) => Promise<ImportSummary>;
+  importStatus: string;
 }) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [summary, setSummary] = useState("");
+  const [error, setError] = useState("");
+  const handleImportFiles = async (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (!files.length) return;
+    setBusy(true);
+    setError("");
+    setSummary("");
+    try {
+      const result = await onImportFiles(files);
+      setSummary(
+        `Imported ${result.plays} plays (${result.artists} artists) from ${result.sourceLabel}.${result.playlistName ? ` Playlist "${result.playlistName}" created with ${result.playlistTracks} tracks.` : ""}`,
+      );
+    } catch (reason) {
+      setError(
+        reason instanceof Error ? reason.message : "Import failed. Please try again.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <section className="app-info-page" aria-label="Settings">
       <header className="app-info-head">
@@ -151,6 +183,51 @@ export default function SettingsPanel({
               Edit taste profile <ArrowRight size={13} />
             </button>
           </div>
+        </article>
+
+        <article className="app-info-card">
+          <div className="app-info-card-head">
+            <span className="app-info-icon">
+              <Upload size={20} />
+            </span>
+            <div>
+              <b>Import music taste</b>
+              <small>YOUTUBE · SPOTIFY</small>
+            </div>
+          </div>
+          <p>
+            Seed your taste profile from your YouTube or Spotify listening
+            history and get an import playlist. Files are parsed in your
+            browser — nothing is uploaded except track searches to resolve
+            the playlist.
+          </p>
+          <p>
+            <b>YouTube:</b> takeout.google.com → YouTube and YouTube Music →
+            watch-history / liked-videos JSON. <b>Spotify:</b> Settings →
+            Privacy → Download your data → Extended streaming history, then
+            choose the Streaming_History_Audio_*.json files.
+          </p>
+          <div className="app-info-actions">
+            <button
+              type="button"
+              className="app-info-button primary"
+              onClick={() => fileRef.current?.click()}
+              disabled={busy}
+            >
+              <Upload size={13} /> {busy ? "Importing…" : "Choose history files"}
+            </button>
+          </div>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".json,application/json"
+            multiple
+            hidden
+            onChange={handleImportFiles}
+          />
+          {importStatus && <p>{importStatus}</p>}
+          {summary && <p>{summary}</p>}
+          {error && <p role="alert">{error}</p>}
         </article>
 
         <article className="app-info-card">

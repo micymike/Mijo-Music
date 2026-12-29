@@ -35,6 +35,12 @@ import {
   normalizeTrack,
 } from "../lib/tracks";
 import type { AiSetQueueItem, TrackFx } from "../lib/aiDj";
+import {
+  importedPlayToTrack,
+  parseImportHistory,
+  type ImportedPlay,
+  type ImportSummary,
+} from "../lib/importHistory";
 import { trackEvent } from "../lib/analytics";
 import AiDjPanel from "./AiDjPanel";
 import AboutPanel from "./AboutPanel";
@@ -220,6 +226,7 @@ export default function AppShell() {
   const [genreShelfTracks, setGenreShelfTracks] = useState<TrackResult[]>([]);
   const [genreShelfLoading, setGenreShelfLoading] = useState(false);
   const [loadingId, setLoadingId] = useState<string | null>(null);
+  const [importStatus, setImportStatus] = useState("");
   const [trendingTracks, setTrendingTracks] = useState<TrackResult[]>([]);
   const [trendingLoading, setTrendingLoading] = useState(false);
   const [mixes, setMixes] = useState<
@@ -799,6 +806,78 @@ export default function AppShell() {
       return fetchTracks(query);
     },
     [fetchTracks, recordTasteSearch],
+  );
+
+  const importMusicTaste = useCallback(
+    async (files: File[]): Promise<ImportSummary> => {
+      const entries: ImportedPlay[] = [];
+      const sources = new Set<string>();
+      for (const file of files) {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(await file.text());
+        } catch {
+          throw new Error(
+            `"${file.name}" is not valid JSON. Choose a YouTube Takeout or Spotify history file.`,
+          );
+        }
+        const fileEntries = parseImportHistory(parsed);
+        if (!fileEntries.length) {
+          throw new Error(
+            `No listening history found in "${file.name}". For YouTube pick watch-history.json or liked-videos.json; for Spotify pick Streaming_History_Audio_*.json.`,
+          );
+        }
+        entries.push(...fileEntries);
+        sources.add(fileEntries[0].source);
+      }
+      // Taste seeding is instant and offline (title/artist text only).
+      taste.importTaste(entries.slice(-2000));
+
+      // Playlist: resolve up to 50 unique tracks (direct video ids first-class,
+      // the rest via the normal search path).
+      const resolved: TrackResult[] = [];
+      const seen = new Set<string>();
+      for (const entry of entries) {
+        if (resolved.length >= 50) break;
+        const key = entry.videoId ?? `${entry.title}|${entry.artist}`.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        setImportStatus(`Resolving imported tracks… ${resolved.length} found`);
+        if (entry.videoId) {
+          resolved.push(importedPlayToTrack(entry));
+        } else {
+          try {
+            const tracks = await fetchTracks(`${entry.title} ${entry.artist}`.trim());
+            const first = tracks[0];
+            if (first) resolved.push(first);
+          } catch {
+            // Unresolved entries still seeded taste above.
+          }
+        }
+      }
+      setImportStatus("");
+      const sourceLabel =
+        sources.size === 1
+          ? sources.has("youtube")
+            ? "YouTube"
+            : "Spotify"
+          : "Listening history";
+      let playlistName: string | null = null;
+      if (resolved.length) {
+        playlistName = `Import — ${sourceLabel} ${new Date().toLocaleDateString()}`;
+        library.createPlaylist(playlistName, resolved);
+      }
+      return {
+        sourceLabel,
+        plays: entries.length,
+        artists: new Set(
+          entries.map((e) => e.artist.toLowerCase()).filter(Boolean),
+        ).size,
+        playlistName,
+        playlistTracks: resolved.length,
+      };
+    },
+    [fetchTracks, library, taste],
   );
 
   const trendingGenreKey = useMemo(
@@ -2514,6 +2593,8 @@ export default function AppShell() {
             onThemeChange={changeTheme}
             playback={playback}
             onPlaybackChange={updatePlayback}
+            onImportFiles={importMusicTaste}
+            importStatus={importStatus}
           />
         )}
         {view.name === "about" && (
