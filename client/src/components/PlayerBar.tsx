@@ -152,31 +152,6 @@ export default function PlayerBar({
             {copied ? <Check size={15} /> : <Share2 size={15} />}
           </button>
         )}
-        {track && (
-          <button
-            type="button"
-            className={`player-btn ${roomCode ? "active" : ""}`}
-            aria-label={
-              roomCode ? "Copy listening room invite link" : "Listen together"
-            }
-            title={roomCode ? "Copy invite link" : "Listen together"}
-            disabled={!ready}
-            onClick={onRoomButton}
-          >
-            <Users size={15} />
-          </button>
-        )}
-        {roomCode && (
-          <button
-            type="button"
-            className="player-btn"
-            aria-label="Leave listening room"
-            title="Leave room"
-            onClick={onLeaveRoom}
-          >
-            <X size={15} />
-          </button>
-        )}
       </div>
 
       <div className="player-center">
@@ -237,6 +212,29 @@ export default function PlayerBar({
           >
             <SkipForward size={17} fill="currentColor" />
           </button>
+          <button
+            type="button"
+            className={`player-btn ${roomCode ? "active" : ""}`}
+            aria-label={
+              roomCode ? "Copy listening room invite link" : "Listen together"
+            }
+            title={roomCode ? "Copy invite link" : "Listen together — play a track first"}
+            disabled={!ready || !track}
+            onClick={onRoomButton}
+          >
+            <Users size={16} />
+          </button>
+          {roomCode && (
+            <button
+              type="button"
+              className="player-btn"
+              aria-label="Leave listening room"
+              title="Leave room"
+              onClick={onLeaveRoom}
+            >
+              <X size={15} />
+            </button>
+          )}
           <button
             type="button"
             className={`player-btn ${repeat !== "off" ? "active" : ""}`}
