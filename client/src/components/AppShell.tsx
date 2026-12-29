@@ -35,6 +35,7 @@ import {
   normalizeTrack,
 } from "../lib/tracks";
 import type { AiSetQueueItem, TrackFx } from "../lib/aiDj";
+import { trackEvent } from "../lib/analytics";
 import AiDjPanel from "./AiDjPanel";
 import AboutPanel from "./AboutPanel";
 import CollectionView from "./CollectionView";
@@ -270,6 +271,7 @@ export default function AppShell() {
 
   useEffect(() => {
     // Warm up the API connection on startup; failures surface when the user acts.
+    trackEvent("app_open");
     void apiRequest("/api/health", { cache: "no-store" }).catch(() => {});
   }, []);
 
@@ -638,6 +640,7 @@ export default function AppShell() {
         );
         recordTastePlay(track);
         music.play();
+        trackEvent("play", { trackId: track.id, title: track.title });
         setMusicSnapshot(music.getSnapshot());
         return true;
       } catch (reason) {
@@ -669,6 +672,7 @@ export default function AppShell() {
       link.href = objectUrl;
       link.download = `${track.title.replace(/[^\w.-]+/g, "-") || "mijo-track"}.mp3`;
       link.click();
+      trackEvent("download", { trackId: track.id, title: track.title });
       window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
     } catch (reason) {
       setError(
@@ -791,6 +795,7 @@ export default function AppShell() {
   const searchTracks = useCallback(
     async (query: string): Promise<TrackResult[]> => {
       recordTasteSearch(query);
+      if (query.trim()) trackEvent("search", { query: query.trim() });
       return fetchTracks(query);
     },
     [fetchTracks, recordTasteSearch],

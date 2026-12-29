@@ -31,6 +31,7 @@ import { OPTIMIZER_PRESETS } from "../lib/audio/AudioEngine";
 import TrackArtwork from "./TrackArtwork";
 import { topArtists, type TasteProfile } from "../utils/tasteProfile";
 import { apiRequest } from "../lib/api";
+import { trackEvent } from "../lib/analytics";
 import { useMijoVoiceAssistant } from "../hooks/useMijoVoiceAssistant";
 
 const MAX_SETLIST_TRACKS = 24;
@@ -241,6 +242,7 @@ export default function AiDjPanel({
         { fallbackMessage: "The AI DJ request failed." },
       );
       if (!data?.action) throw new Error("The AI DJ returned an unexpected response.");
+      trackEvent("ai_dj", { query: message || undefined });
       setResponse(data);
 
       if (data.action.type === "play_request") {

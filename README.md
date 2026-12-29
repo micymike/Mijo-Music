@@ -121,6 +121,9 @@ Before announcing prod, all of these must be green (CI runs the first three):
 Operations:
 
 - **Health vs readiness:** `GET /api/health` always returns 200 (liveness for Docker) with `status: "ok" | "degraded"`, `ytDlpVersion`, `cookiesConfigured`, and `uptimeSeconds`. `GET /api/status` answers from a cached startup probe and returns 503 when yt-dlp is unavailable. Point uptime alerting at the health `status` field, not just the HTTP code.
+- **Usage analytics:** the client beacons first-party events (`app_open`, `search`, `play`, `download`, `ai_dj`) with a random per-browser client id from `localStorage` — no third-party analytics, no tracking cookies, no IP addresses stored. The API rate-limits the ingest (120/min/IP) and appends to a JSONL log (`EVENTS_FILE`; in Docker that's the `mijo-data` volume at `/data/events.jsonl` — archive/rotate it manually as it grows). With `ADMIN_TOKEN` set on the server, usage is one command:
+  `curl -H "Authorization: Bearer <ADMIN_TOKEN>" https://mijo.semestra.co.ke/api/admin/stats`
+  which returns totals, unique listeners, per-day breakdown (30 days), top tracks, and top searches. Without a token the endpoint stays disabled (503).
 - **Cookies expire.** When extraction starts failing with bot-check errors, export fresh cookies from the burner account, update `YOUTUBE_COOKIES_BASE64` in `server/.env`, and restart the API (`docker compose up -d api` in `/root/mijo/server`).
 - **Pinned CLIs:** `yt-dlp` and Deno versions are pinned in `server/Dockerfile`. Bump them deliberately, one at a time, with the live smoke test above. Do not reintroduce `--no-cache` deploys.
 - **Rollback:** stop the timer (`systemctl stop mijo-deploy.timer`), `git -C /root/mijo reset --hard <previous-sha>`, then `systemctl start mijo-deploy-pull.service`. The VPS checkout is disposable — never edit tracked files on the server.

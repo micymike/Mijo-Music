@@ -29,6 +29,7 @@ import {
   createSemaphore,
 } from "./ytDlpLimiter.js";
 import { createRateLimiter } from "./rateLimiter.js";
+import { registerEventsRoutes } from "./events.js";
 import { setSecurityHeaders } from "./securityHeaders.js";
 import {
   findCachedTrackTitle,
@@ -100,6 +101,7 @@ app.use((_request, response, next) => {
 // deliberately generous because seeking legitimately bursts.
 app.use("/api/search", createRateLimiter({ limit: 30, windowMs: 60_000 }));
 app.use("/api/ai-dj", createRateLimiter({ limit: 10, windowMs: 60_000 }));
+app.use("/api/events", createRateLimiter({ limit: 120, windowMs: 60_000 }));
 app.use("/api/download", createRateLimiter({ limit: 10, windowMs: 60_000 }));
 app.use(
   "/api/stream/prefetch",
@@ -1218,6 +1220,7 @@ app.get("/api/download", (request, response, next) => {
 });
 
 registerAiDjRoutes(app);
+registerEventsRoutes(app);
 app.use("/api", (_request, _response, next) => {
   next(createAudioError("INVALID_REQUEST"));
 });
