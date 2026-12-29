@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   importedPlayToTrack,
   parseImportHistory,
+  parseSongListText,
   parseSpotifyHistory,
   parseYouTubeHistory,
 } from "../src/lib/importHistory.ts";
@@ -88,4 +89,26 @@ test("builds playable tracks from imported plays", () => {
   });
   assert.match(withoutId.id, /^import-wizkid-essence$/);
   assert.equal(withoutId.channelTitle, "Wizkid");
+});
+
+test("parses a pasted song list (artist - title per line)", () => {
+  const parsed = parseSongListText(
+    [
+      "Alan Walker - Alone",
+      "# comment line",
+      "",
+      "Essence Wizkid",
+      "Tems - Love Me JeJe",
+    ].join("\n"),
+  );
+  assert.equal(parsed.length, 3);
+  assert.deepEqual(
+    parsed.map((p) => [p.title, p.artist]),
+    [
+      ["Alone", "Alan Walker"],
+      ["Essence Wizkid", ""],
+      ["Love Me JeJe", "Tems"],
+    ],
+  );
+  assert.ok(parsed.every((p) => p.source === "youtube"));
 });

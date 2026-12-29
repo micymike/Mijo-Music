@@ -31,6 +31,7 @@ import {
 import { createRateLimiter } from "./rateLimiter.js";
 import { registerEventsRoutes } from "./events.js";
 import { registerYouTubeAuthRoutes } from "./youtubeAuth.js";
+import { extractPlaylistId, parsePlaylistImport } from "./playlistImport.js";
 import { setSecurityHeaders } from "./securityHeaders.js";
 import {
   findCachedTrackTitle,
@@ -104,6 +105,7 @@ app.use("/api/search", createRateLimiter({ limit: 30, windowMs: 60_000 }));
 app.use("/api/ai-dj", createRateLimiter({ limit: 10, windowMs: 60_000 }));
 app.use("/api/events", createRateLimiter({ limit: 120, windowMs: 60_000 }));
 app.use("/api/youtube/token", createRateLimiter({ limit: 10, windowMs: 60_000 }));
+app.use("/api/import-playlist", createRateLimiter({ limit: 10, windowMs: 60_000 }));
 app.use("/api/download", createRateLimiter({ limit: 10, windowMs: 60_000 }));
 app.use(
   "/api/stream/prefetch",
@@ -950,6 +952,34 @@ async function proxyStreamRequest(
     response.removeListener("close", abortOnDisconnect);
   }
 }
+
+app.post("/api/import-playlist", async (request, response) => {
+  const playlistId = extractPlaylistId(
+    request.body?.url ?? request.body?.playlistId ?? "",
+  );
+  if (!playlistId) {
+    throw createAudioError("INVALID_REQUEST");
+  }
+  // Server constructs the URL from the validated id — never fetch arbitrary
+  // user-supplied URLs (SSRF guard).
+  const args = [
+    ...getYtDlpBaseArgs(),
+    "--flat-playlist",
+    "--playlist-end",
+    "50",
+    "--socket-timeout",
+    "20",
+    "--retries",
+    "1",
+    "--force-ipv4",
+    "--dump-single-json",
+    `https://www.youtube.com/playlist?list=${encodeURIComponent(playlistId)}`,
+  ];
+  const result = await runYtDlp(args, 50_000, "playlist-import");
+  const { title, tracks } = parsePlaylistImport(JSON.parse(result));
+  response.setHeader("Cache-Control", "public, max-age=300");
+  response.json({ title, tracks });
+});
 
 app.post("/api/stream/prefetch", async (request, response) => {
   const videoId = String(request.body?.videoId ?? request.body?.id ?? "");

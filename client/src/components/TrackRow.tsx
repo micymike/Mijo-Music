@@ -1,11 +1,22 @@
 "use client";
 
-import { Download, ListMusic, ListPlus, Play, SkipForward, Trash2 } from "lucide-react";
+import { useState } from "react";
+import {
+  Check,
+  Download,
+  ListMusic,
+  ListPlus,
+  Play,
+  Share2,
+  SkipForward,
+  Trash2,
+} from "lucide-react";
 import type { TrackResult } from "../lib/tracks";
 import { formatTime } from "../lib/tracks";
 import { isOfficialTrack, parseTrackDisplay } from "../lib/search";
 import TrackArtwork from "./TrackArtwork";
 import LikeButton from "./LikeButton";
+import { shareTrack } from "../lib/share";
 
 export default function TrackRow({
   track,
@@ -40,6 +51,14 @@ export default function TrackRow({
   onRemove?: () => void;
   removeLabel?: string;
 }) {
+  const [copied, setCopied] = useState(false);
+  const handleShare = async () => {
+    if (await shareTrack(track)) {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    }
+  };
+
   return (
     <article
       className={`trow ${current ? "current" : ""} ${playing ? "playing" : ""}`}
@@ -75,6 +94,15 @@ export default function TrackRow({
       <span className="trow-duration">{formatTime(track.duration ?? 0)}</span>
       <span className="trow-actions" onClick={(event) => event.stopPropagation()}>
         <LikeButton liked={liked} label={track.title} onToggle={onToggleLike} />
+        <button
+          type="button"
+          className={`trow-icon-btn ${copied ? "copied" : ""}`}
+          aria-label={`Share ${track.title}`}
+          title="Share"
+          onClick={handleShare}
+        >
+          {copied ? <Check size={13} /> : <Share2 size={13} />}
+        </button>
         {onPlayNext && (
           <button
             type="button"

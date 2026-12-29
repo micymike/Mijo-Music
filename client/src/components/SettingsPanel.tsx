@@ -35,6 +35,8 @@ export default function SettingsPanel({
   onPlaybackChange,
   onImportFiles,
   importStatus,
+  onImportPlaylistUrl,
+  onImportSongList,
 }: {
   botActivated: boolean;
   onActivateBot: () => void;
@@ -50,6 +52,8 @@ export default function SettingsPanel({
   onPlaybackChange: (settings: PlaybackSettings) => void;
   onImportFiles: (files: File[]) => Promise<ImportSummary>;
   importStatus: string;
+  onImportPlaylistUrl: (url: string) => Promise<ImportSummary>;
+  onImportSongList: (text: string) => Promise<ImportSummary>;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -57,15 +61,14 @@ export default function SettingsPanel({
   const [error, setError] = useState("");
   const spotifyEnabled = Boolean(spotifyClientId());
   const googleEnabled = Boolean(googleClientId());
-  const handleImportFiles = async (event: ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(event.target.files ?? []);
-    event.target.value = "";
-    if (!files.length) return;
+  const [playlistUrl, setPlaylistUrl] = useState("");
+  const [songListText, setSongListText] = useState("");
+  const runImport = async (run: () => Promise<ImportSummary>) => {
     setBusy(true);
     setError("");
     setSummary("");
     try {
-      const result = await onImportFiles(files);
+      const result = await run();
       setSummary(
         `Imported ${result.plays} plays (${result.artists} artists) from ${result.sourceLabel}.${result.playlistName ? ` Playlist "${result.playlistName}" created with ${result.playlistTracks} tracks.` : ""}`,
       );
@@ -76,6 +79,12 @@ export default function SettingsPanel({
     } finally {
       setBusy(false);
     }
+  };
+  const handleImportFiles = async (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (!files.length) return;
+    await runImport(() => onImportFiles(files));
   };
   return (
     <section className="app-info-page" aria-label="Settings">
@@ -271,6 +280,44 @@ export default function SettingsPanel({
             hidden
             onChange={handleImportFiles}
           />
+          <div className="import-link-row">
+            <input
+              className="import-link-input"
+              type="url"
+              inputMode="url"
+              placeholder="Paste a public YouTube playlist link…"
+              value={playlistUrl}
+              onChange={(event) => setPlaylistUrl(event.target.value)}
+              aria-label="YouTube playlist URL"
+            />
+            <button
+              type="button"
+              className="app-info-button"
+              disabled={busy || !playlistUrl.trim()}
+              onClick={() =>
+                void runImport(() => onImportPlaylistUrl(playlistUrl.trim()))
+              }
+            >
+              Import playlist link
+            </button>
+          </div>
+          <textarea
+            className="import-list-input"
+            placeholder={"One song per line, e.g.:\nAlan Walker - Alone\nWizkid - Essence"}
+            value={songListText}
+            onChange={(event) => setSongListText(event.target.value)}
+            aria-label="Song list, one per line"
+          />
+          <div className="app-info-actions">
+            <button
+              type="button"
+              className="app-info-button"
+              disabled={busy || !songListText.trim()}
+              onClick={() => void runImport(() => onImportSongList(songListText))}
+            >
+              Create playlist from list
+            </button>
+          </div>
           {importStatus && <p>{importStatus}</p>}
           {summary && <p>{summary}</p>}
           {error && <p role="alert">{error}</p>}

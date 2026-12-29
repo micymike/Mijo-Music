@@ -101,6 +101,22 @@ export function parseImportHistory(value: unknown): ImportedPlay[] {
   return looksSpotify ? parseSpotifyHistory(value) : parseYouTubeHistory(value);
 }
 
+export function parseSongListText(text: string): ImportedPlay[] {
+  const out: ImportedPlay[] = [];
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    const separator = line.indexOf(" - ");
+    const artist =
+      separator > 0 ? line.slice(0, separator).trim() : "";
+    const title = separator > 0 ? line.slice(separator + 3).trim() : line;
+    if (!title) continue;
+    out.push({ source: "youtube", title, artist });
+    if (out.length >= 200) break;
+  }
+  return out;
+}
+
 export function importedPlayToTrack(entry: ImportedPlay): TrackResult {
   return normalizeTrack({
     id:

@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import {
   Expand,
   ListMusic,
@@ -11,6 +11,8 @@ import {
   Repeat,
   Repeat1,
   Rewind,
+  Check,
+  Share2,
   Shuffle,
   SkipBack,
   SkipForward,
@@ -21,6 +23,7 @@ import type { MusicSnapshot } from "../lib/audio/AudioEngine";
 import { formatTime, type TrackResult } from "../lib/tracks";
 import type { RepeatMode } from "../utils/playbackSettings";
 import TrackArtwork from "./TrackArtwork";
+import { shareTrack } from "../lib/share";
 import LikeButton from "./LikeButton";
 
 export default function PlayerBar({
@@ -87,6 +90,7 @@ export default function PlayerBar({
     "--play-fill": `${Math.round(volume * 100)}%`,
     "--play-buffered": `${Math.round(volume * 100)}%`,
   } as CSSProperties;
+  const [copied, setCopied] = useState(false);
 
   return (
     <footer className="player-bar" aria-label="Now playing bar">
@@ -116,6 +120,23 @@ export default function PlayerBar({
         </div>
         {track && (
           <LikeButton liked={liked} label={track.title} onToggle={onToggleLike} />
+        )}
+        {track && (
+          <button
+            type="button"
+            className="player-btn"
+            aria-label={`Share ${track.title}`}
+            title="Share"
+            disabled={!ready}
+            onClick={async () => {
+              if (await shareTrack(track)) {
+                setCopied(true);
+                window.setTimeout(() => setCopied(false), 1500);
+              }
+            }}
+          >
+            {copied ? <Check size={15} /> : <Share2 size={15} />}
+          </button>
         )}
       </div>
 

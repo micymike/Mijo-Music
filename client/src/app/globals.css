@@ -2093,3 +2093,18 @@ button:focus-visible, input:focus-visible { outline: 1px solid var(--cyan); outl
   .trow-meta small { font-size: 10px; }
   .trow-icon-btn { width: 28px; height: 28px; }
 }
+
+/* Import links/list + share affordances (2026-12-29) */
+.import-link-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.import-link-input {
+  flex: 1 1 220px; min-width: 0; background: var(--surface-raised);
+  border: 1px solid var(--line); border-radius: 8px; color: var(--text);
+  padding: 8px 10px; font-size: 13px;
+}
+.import-list-input {
+  width: 100%; min-height: 96px; margin-top: 10px;
+  background: var(--surface-raised); border: 1px solid var(--line);
+  border-radius: 8px; color: var(--text); padding: 8px 10px;
+  font-size: 13px; resize: vertical;
+}
+.trow-icon-btn.copied { color: var(--cyan); }

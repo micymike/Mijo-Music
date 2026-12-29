@@ -38,9 +38,11 @@ import type { AiSetQueueItem, TrackFx } from "../lib/aiDj";
 import {
   importedPlayToTrack,
   parseImportHistory,
+  parseSongListText,
   type ImportedPlay,
   type ImportSummary,
 } from "../lib/importHistory";
+import { decodePlaylistShareHash } from "../lib/share";
 import { trackEvent } from "../lib/analytics";
 import AiDjPanel from "./AiDjPanel";
 import AboutPanel from "./AboutPanel";
@@ -926,6 +928,111 @@ export default function AppShell() {
       }
     })();
   }, [importEntries]);
+
+  const importPlaylistUrl = useCallback(
+    async (url: string): Promise<ImportSummary> => {
+      const { data } = await apiRequest<{
+        title: string | null;
+        tracks: TrackResult[];
+      }>(
+        "/api/import-playlist",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url }),
+        },
+        {
+          fallbackMessage:
+            "Could not import that playlist. Check the link and try again.",
+        },
+      );
+      if (!data.tracks?.length) {
+        throw new Error(
+          "That playlist has no importable tracks (it may be private or empty).",
+        );
+      }
+      taste.importTaste(
+        data.tracks.map((track) => ({
+          source: "youtube" as const,
+          title: track.title,
+          artist: track.channelTitle,
+          videoId: track.id,
+        })),
+      );
+      const playlistName = `Import — ${data.title || "YouTube playlist"}`;
+      library.createPlaylist(playlistName, data.tracks);
+      return {
+        sourceLabel: "YouTube playlist",
+        plays: data.tracks.length,
+        artists: new Set(data.tracks.map((t) => t.channelTitle.toLowerCase())).size,
+        playlistName,
+        playlistTracks: data.tracks.length,
+      };
+    },
+    [library, taste],
+  );
+
+  const importSongList = useCallback(
+    async (text: string): Promise<ImportSummary> => {
+      const entries = parseSongListText(text);
+      if (!entries.length) {
+        throw new Error(
+          "No songs found in that list. Paste one song per line, e.g. Alan Walker - Alone.",
+        );
+      }
+      return importEntries(entries);
+    },
+    [importEntries],
+  );
+
+  // Shared links: ?track=<videoId> auto-loads that track; #playlist=<encoded>
+  // resolves the shared playlist into the local library and opens it.
+  useEffect(() => {
+    try {
+      const shared = decodePlaylistShareHash(window.location.hash);
+      if (shared) {
+        window.history.replaceState(
+          null,
+          "",
+          window.location.pathname + window.location.search,
+        );
+        void (async () => {
+          try {
+            const resolved: TrackResult[] = [];
+            for (const id of shared.ids) {
+              try {
+                const tracks = await fetchTracks(id);
+                const found = tracks.find((t) => t.id === id) ?? tracks[0];
+                if (found) resolved.push(found);
+              } catch {
+                // Skip unresolved tracks in shared playlists.
+              }
+            }
+            if (resolved.length) {
+              const id = library.createPlaylist(`Shared — ${shared.name}`, resolved);
+              setView({ name: "playlist", id });
+            }
+          } catch {}
+        })();
+        return;
+      }
+      const trackId = new URLSearchParams(window.location.search).get("track");
+      if (trackId && /^[\w-]{11}$/.test(trackId)) {
+        window.history.replaceState(
+          null,
+          "",
+          window.location.pathname + window.location.hash,
+        );
+        void (async () => {
+          try {
+            const tracks = await fetchTracks(trackId);
+            const found = tracks.find((t) => t.id === trackId) ?? tracks[0];
+            if (found) await loadMusicTrack(found);
+          } catch {}
+        })();
+      }
+    } catch {}
+  }, [fetchTracks, library, loadMusicTrack]);
 
   const trendingGenreKey = useMemo(
     () => {
@@ -2642,6 +2749,8 @@ export default function AppShell() {
             onPlaybackChange={updatePlayback}
             onImportFiles={importMusicTaste}
             importStatus={importStatus}
+            onImportPlaylistUrl={importPlaylistUrl}
+            onImportSongList={importSongList}
           />
         )}
         {view.name === "about" && (

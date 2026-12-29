@@ -3,16 +3,19 @@
 import { useState } from "react";
 import {
   ArrowLeft,
+  Check,
   Heart,
   ListMusic,
   Pencil,
   Play,
+  Share2,
   Shuffle,
   Trash2,
 } from "lucide-react";
 import { formatTime, type TrackResult } from "../lib/tracks";
 import TrackArtwork from "./TrackArtwork";
 import TrackRow from "./TrackRow";
+import { sharePlaylist } from "../lib/share";
 
 function totalDuration(tracks: TrackResult[]): number {
   return tracks.reduce(
@@ -66,6 +69,7 @@ export default function CollectionView({
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(name);
+  const [copied, setCopied] = useState(false);
   const artTracks = tracks.slice(0, 4);
 
   const commitRename = () => {
@@ -144,6 +148,21 @@ export default function CollectionView({
               title="Shuffle play"
             >
               <Shuffle size={14} />
+            </button>
+            <button
+              type="button"
+              className="collection-secondary"
+              disabled={tracks.length === 0}
+              onClick={async () => {
+                if (await sharePlaylist({ name, tracks })) {
+                  setCopied(true);
+                  window.setTimeout(() => setCopied(false), 1500);
+                }
+              }}
+              aria-label="Share playlist"
+              title="Share playlist"
+            >
+              {copied ? <Check size={14} /> : <Share2 size={14} />}
             </button>
             {onRename && !editing && (
               <button
