@@ -130,10 +130,15 @@ export class TasteStore {
 }
 
 export function createTasteStore(dbPath) {
+  const envPath = process.env.TASTE_DB_FILE?.trim();
+  // Prefer the persistent volume when /data exists (Docker deploys), even if
+  // TASTE_DB_FILE was never set in .env — the container layer is ephemeral.
   const resolved =
     dbPath ||
-    process.env.TASTE_DB_FILE?.trim() ||
-    join(dirname(fileURLToPath(import.meta.url)), "..", "data", "mijo.db");
+    envPath ||
+    (existsSync("/data")
+      ? "/data/mijo.db"
+      : join(dirname(fileURLToPath(import.meta.url)), "..", "data", "mijo.db"));
   return new TasteStore(resolved);
 }
 

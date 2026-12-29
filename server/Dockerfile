@@ -54,4 +54,4 @@ ENV YT_DLP_PATH=/usr/local/bin/yt-dlp
 ENV YT_DLP_JS_RUNTIME=deno
 EXPOSE 5000
 
-CMD ["node", "src/index.js"]
+CMD ["node", "--experimental-sqlite", "src/index.js"]
