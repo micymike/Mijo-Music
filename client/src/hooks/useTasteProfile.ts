@@ -8,6 +8,7 @@ import {
   MINIMUM_SELECTED_GENRES,
   recordTastePlay,
   recordTasteSearch,
+  normalizeTasteProfile,
   saveTasteProfile,
   type GenreId,
   type TasteProfile,
@@ -16,6 +17,8 @@ import {
   importedPlayToTrack,
   type ImportedPlay,
 } from "../lib/importHistory";
+import { getClientId } from "../lib/analytics";
+import { fetchServerTaste, pushServerTaste } from "../lib/tasteSync";
 
 const RECENTLY_PLAYED_KEY = "alhan-dj:recently-played:v1";
 
@@ -53,28 +56,47 @@ export function useTasteProfile(initialProfile?: TasteProfile | null) {
   const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
-    const stored =
-      loadTasteDraft(window.localStorage) ??
-      loadTasteProfile(window.localStorage);
-    const next = {
-      ...(stored ?? profileRef.current),
-      recentlyPlayed: loadRecentlyPlayed(),
+    let cancelled = false;
+    void (async () => {
+      const stored =
+        loadTasteDraft(window.localStorage) ??
+        loadTasteProfile(window.localStorage);
+      let next = {
+        ...(stored ?? profileRef.current),
+        recentlyPlayed: loadRecentlyPlayed(),
+      };
+      // Fresh device/browser (no local profile): adopt the server-side
+      // taste synced under this browser's anonymous client id, if any.
+      if (!stored) {
+        const remote = await fetchServerTaste(getClientId());
+        const normalized = remote ? normalizeTasteProfile(remote) : null;
+        if (normalized && !cancelled) {
+          next = { ...normalized, recentlyPlayed: next.recentlyPlayed };
+        }
+      }
+      if (cancelled) return;
+      profileRef.current = next;
+      setProfile(next);
+      setIsLoaded(true);
+    })();
+    return () => {
+      cancelled = true;
     };
-    profileRef.current = next;
-    setProfile(next);
-    setIsLoaded(true);
   }, []);
 
   const persist = useCallback((next: TasteProfileWithHistory) => {
     profileRef.current = next;
     setProfile(next);
     if (typeof window === "undefined") return;
-    saveTasteProfile(window.localStorage, {
+    const coreProfile: TasteProfile = {
       selectedGenres: next.selectedGenres,
       genreAffinities: next.genreAffinities,
       artistAffinities: next.artistAffinities,
       recentSearches: next.recentSearches,
-    });
+    };
+    saveTasteProfile(window.localStorage, coreProfile);
+    // Debounced server sync (cross-device continuity; local stays primary).
+    pushServerTaste(coreProfile);
     window.localStorage.setItem(
       RECENTLY_PLAYED_KEY,
       JSON.stringify(next.recentlyPlayed.slice(0, 20)),

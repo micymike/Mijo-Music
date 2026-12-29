@@ -31,6 +31,8 @@ import {
 import { createRateLimiter } from "./rateLimiter.js";
 import { registerEventsRoutes } from "./events.js";
 import { registerYouTubeAuthRoutes } from "./youtubeAuth.js";
+import { createTasteStore, registerTasteRoutes } from "./store.js";
+import { registerRoomsRoutes } from "./rooms.js";
 import { extractPlaylistId, parsePlaylistImport } from "./playlistImport.js";
 import { setSecurityHeaders } from "./securityHeaders.js";
 import {
@@ -106,6 +108,8 @@ app.use("/api/ai-dj", createRateLimiter({ limit: 10, windowMs: 60_000 }));
 app.use("/api/events", createRateLimiter({ limit: 120, windowMs: 60_000 }));
 app.use("/api/youtube/token", createRateLimiter({ limit: 10, windowMs: 60_000 }));
 app.use("/api/import-playlist", createRateLimiter({ limit: 10, windowMs: 60_000 }));
+app.use("/api/taste", createRateLimiter({ limit: 120, windowMs: 60_000 }));
+app.use("/api/rooms", createRateLimiter({ limit: 60, windowMs: 60_000 }));
 app.use("/api/download", createRateLimiter({ limit: 10, windowMs: 60_000 }));
 app.use(
   "/api/stream/prefetch",
@@ -1254,6 +1258,9 @@ app.get("/api/download", (request, response, next) => {
 registerAiDjRoutes(app);
 registerEventsRoutes(app);
 registerYouTubeAuthRoutes(app);
+const tasteStore = createTasteStore();
+registerTasteRoutes(app, { store: tasteStore });
+registerRoomsRoutes(app);
 app.use("/api", (_request, _response, next) => {
   next(createAudioError("INVALID_REQUEST"));
 });

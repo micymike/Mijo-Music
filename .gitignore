@@ -1,6 +1,10 @@
 node_modules/
 .next/
 dist/
+*.db
+*.db-wal
+*.db-shm
+server/data/
 .env*
 !.env.example
 npm-debug.log*

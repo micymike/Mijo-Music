@@ -43,6 +43,17 @@ import {
   type ImportSummary,
 } from "../lib/importHistory";
 import { decodePlaylistShareHash } from "../lib/share";
+import {
+  buildRoomShareUrl,
+  createRoom,
+  fetchRoomState,
+  joinRoom,
+  leaveRoom,
+  parseRoomCode,
+  sendRoomCommand,
+  subscribeRoom,
+  type RoomState,
+} from "../lib/room";
 import { trackEvent } from "../lib/analytics";
 import AiDjPanel from "./AiDjPanel";
 import AboutPanel from "./AboutPanel";
@@ -229,6 +240,16 @@ export default function AppShell() {
   const [genreShelfLoading, setGenreShelfLoading] = useState(false);
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [importStatus, setImportStatus] = useState("");
+  const [roomCode, setRoomCode] = useState<string | null>(null);
+  const [roomIsHost, setRoomIsHost] = useState(false);
+  const [roomMembers, setRoomMembers] = useState(0);
+  const roomRef = useRef<{ code: string | null; isHost: boolean }>({
+    code: null,
+    isHost: false,
+  });
+  useEffect(() => {
+    roomRef.current = { code: roomCode, isHost: roomIsHost };
+  }, [roomCode, roomIsHost]);
   const [trendingTracks, setTrendingTracks] = useState<TrackResult[]>([]);
   const [trendingLoading, setTrendingLoading] = useState(false);
   const [mixes, setMixes] = useState<
@@ -1033,6 +1054,205 @@ export default function AppShell() {
       }
     } catch {}
   }, [fetchTracks, library, loadMusicTrack]);
+
+  // --- Collaborative listening (rooms) ---
+  const applyRoomState = useCallback(
+    async (state: RoomState) => {
+      const music = musicEngineRef.current;
+      if (!music) return;
+      if (state.trackId && music.getSnapshot().trackId !== state.trackId) {
+        const tracks = await fetchTracks(state.trackId);
+        const found = tracks.find((t) => t.id === state.trackId);
+        if (!found) return;
+        await loadMusicTrack(found);
+      }
+      const engine = musicEngineRef.current;
+      if (!engine) return;
+      engine.seek(state.positionNow);
+      if (state.playing) engine.play();
+      else engine.pause();
+    },
+    [fetchTracks, loadMusicTrack],
+  );
+
+  const startRoom = useCallback(async () => {
+    const music = musicEngineRef.current;
+    const snap = music?.getSnapshot();
+    if (!music || !snap?.trackId) {
+      setError("Play a track first, then start a listening room.");
+      return;
+    }
+    try {
+      const trackForRoom = {
+        id: snap.trackId,
+        title: snap.title,
+        channelTitle: snap.channelTitle ?? "",
+        thumbnail: snap.thumbnail,
+        duration: snap.duration || null,
+        ecosystemQuery: "",
+      };
+      const state = await createRoom(trackForRoom);
+      setRoomCode(state.code);
+      setRoomIsHost(true);
+      setRoomMembers(state.members);
+      await sendRoomCommand(state.code, {
+        action: "track",
+        track: trackForRoom,
+        position: snap.position,
+        playing: snap.isPlaying,
+      }).catch(() => undefined);
+    } catch (reason) {
+      setError(
+        reason instanceof Error ? reason.message : "Could not start a listening room.",
+      );
+    }
+  }, []);
+
+  const leaveRoomSession = useCallback(async () => {
+    const code = roomRef.current.code;
+    if (code) await leaveRoom(code);
+    setRoomCode(null);
+    setRoomIsHost(false);
+    setRoomMembers(0);
+  }, []);
+
+  const handleRoomButton = useCallback(async () => {
+    const code = roomRef.current.code;
+    if (!code) {
+      await startRoom();
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(buildRoomShareUrl(code));
+    } catch {
+      setError("Could not copy the invite link. Copy it from the address bar: /?room=" + code);
+    }
+  }, [startRoom]);
+
+  // Join from ?room= invite links.
+  useEffect(() => {
+    const code = parseRoomCode(window.location.search);
+    if (!code) return;
+    window.history.replaceState(
+      null,
+      "",
+      window.location.pathname + window.location.hash,
+    );
+    void (async () => {
+      try {
+        const state = await joinRoom(code);
+        setRoomCode(code);
+        setRoomIsHost(false);
+        setRoomMembers(state.members);
+        await applyRoomState(state);
+      } catch (reason) {
+        setError(
+          reason instanceof Error ? reason.message : "Could not join that listening room.",
+        );
+      }
+    })();
+  }, [applyRoomState]);
+
+  // Subscribe to room state: guests apply it, host only tracks membership.
+  useEffect(() => {
+    if (!roomCode) return;
+    const unsubscribe = subscribeRoom(
+      roomCode,
+      (state) => {
+        setRoomMembers(state.members);
+        if (!roomRef.current.isHost) void applyRoomState(state);
+      },
+      () => {
+        if (roomRef.current.isHost) return;
+        setRoomCode(null);
+        setRoomIsHost(false);
+        setRoomMembers(0);
+        setError("The listening room ended (host left).");
+      },
+    );
+    return unsubscribe;
+  }, [roomCode, applyRoomState]);
+
+  // Host broadcast: track changes, play/pause transitions, and seeks.
+  useEffect(() => {
+    if (!roomCode || !roomIsHost) return;
+    let prev: {
+      trackId: string | null;
+      playing: boolean;
+      position: number;
+      lastSeekAt: number;
+    } | null = null;
+    const timer = window.setInterval(() => {
+      const music = musicEngineRef.current;
+      const code = roomRef.current.code;
+      if (!music || !code) return;
+      const snap = music.getSnapshot();
+      const now = Date.now();
+      const send = (command: Parameters<typeof sendRoomCommand>[1]) => {
+        void sendRoomCommand(code, command).catch(() => undefined);
+      };
+      if (!prev || prev.trackId !== snap.trackId) {
+        if (snap.trackId) {
+          send({
+            action: "track",
+            track: {
+              id: snap.trackId,
+              title: snap.title,
+              channelTitle: snap.channelTitle ?? "",
+              thumbnail: snap.thumbnail,
+              duration: snap.duration || null,
+              ecosystemQuery: "",
+            },
+            position: snap.position,
+            playing: snap.isPlaying,
+          });
+        }
+      } else if (prev.playing && !snap.isPlaying && !snap.isBuffering) {
+        send({ action: "pause", position: snap.position });
+      } else if (!prev.playing && snap.isPlaying) {
+        send({ action: "play", position: snap.position });
+      } else if (
+        snap.isPlaying &&
+        Math.abs(snap.position - prev.position) > 2.5 &&
+        now - prev.lastSeekAt > 1200
+      ) {
+        send({ action: "seek", position: snap.position });
+        prev = { ...prev, lastSeekAt: now };
+      }
+      prev = {
+        trackId: snap.trackId,
+        playing: snap.isPlaying,
+        position: snap.position,
+        lastSeekAt: prev?.lastSeekAt ?? 0,
+      };
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [roomCode, roomIsHost]);
+
+  // Guest drift correction: periodically compare against server truth.
+  useEffect(() => {
+    if (!roomCode || roomIsHost) return;
+    const timer = window.setInterval(() => {
+      void (async () => {
+        try {
+          const state = await fetchRoomState(roomCode);
+          const music = musicEngineRef.current;
+          if (!music) return;
+          const snap = music.getSnapshot();
+          if (state.trackId && snap.trackId !== state.trackId) {
+            await applyRoomState(state);
+            return;
+          }
+          if (Math.abs(snap.position - state.positionNow) > 1.5) {
+            music.seek(state.positionNow);
+          }
+          if (state.playing && !snap.isPlaying && !snap.isBuffering) music.play();
+          else if (!state.playing && snap.isPlaying) music.pause();
+        } catch {}
+      })();
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [roomCode, roomIsHost, applyRoomState]);
 
   const trendingGenreKey = useMemo(
     () => {
@@ -2821,6 +3041,10 @@ export default function AppShell() {
         onNext={() => void playNext()}
         onPrevious={() => void playPrevious()}
         onRewind={rewindTenSeconds}
+        roomCode={roomCode}
+        roomMembers={roomMembers}
+        onRoomButton={handleRoomButton}
+        onLeaveRoom={() => void leaveRoomSession()}
         onSeek={(position) => {
           musicEngineRef.current?.seek(position);
           refresh();
@@ -2848,6 +3072,8 @@ export default function AppShell() {
           onTogglePlayback={togglePlayback}
           onPrevious={() => void playPrevious()}
           onRewind={rewindTenSeconds}
+          roomActive={roomCode !== null}
+          onLeaveRoom={() => void leaveRoomSession()}
           onNext={() => void playNext()}
           onSeek={(position) => {
             musicEngineRef.current?.seek(position);

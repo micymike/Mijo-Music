@@ -14,6 +14,8 @@ import {
   Check,
   Share2,
   Shuffle,
+  Users,
+  X,
   SkipBack,
   SkipForward,
   Volume2,
@@ -42,6 +44,10 @@ export default function PlayerBar({
   onNext,
   onPrevious,
   onRewind,
+  roomCode,
+  roomMembers,
+  onRoomButton,
+  onLeaveRoom,
   onSeek,
   onToggleShuffle,
   onCycleRepeat,
@@ -65,6 +71,10 @@ export default function PlayerBar({
   onNext: () => void;
   onPrevious: () => void;
   onRewind: () => void;
+  roomCode: string | null;
+  roomMembers: number;
+  onRoomButton: () => void;
+  onLeaveRoom: () => void;
   onSeek: (position: number) => void;
   onToggleShuffle: () => void;
   onCycleRepeat: () => void;
@@ -116,7 +126,11 @@ export default function PlayerBar({
           <b title={snapshot?.title ?? "Nothing playing"}>
             {snapshot?.title ?? "Nothing playing"}
           </b>
-          <small>{snapshot?.channelTitle ?? "Pick a track to start"}</small>
+          <small>
+            {roomCode
+              ? `Listening together · ${roomMembers} in room`
+              : (snapshot?.channelTitle ?? "Pick a track to start")}
+          </small>
         </div>
         {track && (
           <LikeButton liked={liked} label={track.title} onToggle={onToggleLike} />
@@ -136,6 +150,31 @@ export default function PlayerBar({
             }}
           >
             {copied ? <Check size={15} /> : <Share2 size={15} />}
+          </button>
+        )}
+        {track && (
+          <button
+            type="button"
+            className={`player-btn ${roomCode ? "active" : ""}`}
+            aria-label={
+              roomCode ? "Copy listening room invite link" : "Listen together"
+            }
+            title={roomCode ? "Copy invite link" : "Listen together"}
+            disabled={!ready}
+            onClick={onRoomButton}
+          >
+            <Users size={15} />
+          </button>
+        )}
+        {roomCode && (
+          <button
+            type="button"
+            className="player-btn"
+            aria-label="Leave listening room"
+            title="Leave room"
+            onClick={onLeaveRoom}
+          >
+            <X size={15} />
           </button>
         )}
       </div>

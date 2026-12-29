@@ -1,11 +1,11 @@
-import { apiUrl } from "./api";
+import { apiUrl } from "./api.ts";
 
 export type AnalyticsEventType = "app_open" | "search" | "play" | "download" | "ai_dj";
 
 const CLIENT_ID_KEY = "mijo:anon-id";
 const CLIENT_ID_PATTERN = /^[A-Za-z0-9-]{8,64}$/;
 
-function getClientId(): string {
+export function getClientId(): string {
   try {
     const existing = window.localStorage.getItem(CLIENT_ID_KEY);
     if (existing && CLIENT_ID_PATTERN.test(existing)) return existing;

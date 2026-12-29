@@ -161,6 +161,8 @@ export default function NowPlayingView({
   onTogglePlayback,
   onPrevious,
   onRewind,
+  roomActive,
+  onLeaveRoom,
   onNext,
   onSeek,
   onToggleLike,
@@ -177,6 +179,8 @@ export default function NowPlayingView({
   onTogglePlayback: () => void;
   onPrevious: () => void;
   onRewind: () => void;
+  roomActive: boolean;
+  onLeaveRoom: () => void;
   onNext: () => void;
   onSeek: (position: number) => void;
   onToggleLike: () => void;
@@ -330,6 +334,16 @@ export default function NowPlayingView({
             <button type="button" aria-label="Next track" onClick={onNext}>
               <SkipForward size={19} />
             </button>
+            {roomActive && (
+              <button
+                type="button"
+                aria-label="Leave listening room"
+                title="Leave room"
+                onClick={onLeaveRoom}
+              >
+                <X size={19} />
+              </button>
+            )}
             <span className={`music-now-state ${snapshot.isPlaying && !loading ? "active" : ""}`}>
               <Volume2 size={14} />
               {loading ? "LOADING" : snapshot.isPlaying ? "PLAYING" : "PAUSED"}
