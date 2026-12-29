@@ -14,6 +14,10 @@ import {
   type OptimizerSettings,
   type OptimizerSnapshot,
 } from "./OptimizerEngine.ts";
+import {
+  isAbortedMediaError,
+  isInterruptedPlayError,
+} from "./playErrors.ts";
 
 export type MusicSnapshot = {
   title: string;
@@ -48,6 +52,7 @@ export class MusicEngine {
   private thumbnail: string | null = null;
   private playing = false;
   private buffering = false;
+  private loadGeneration = 0;
   private volume = 1;
   private streaming = false;
   private smoothTransitions = true;
@@ -135,6 +140,13 @@ export class MusicEngine {
     });
     element.addEventListener("error", () => {
       if (!this.streaming || !element.error) return;
+      // Switching tracks aborts the old source (MEDIA_ERR_ABORTED) and can
+      // surface a stale-source error after the new track started. Neither
+      // is a user-visible failure — and neither may clobber the new
+      // track's playing/buffering state.
+      if (isAbortedMediaError(element.error.code)) return;
+      const src = element.currentSrc || element.src;
+      if (this.trackId && src && !src.includes(encodeURIComponent(this.trackId))) return;
       this.playing = false;
       this.buffering = false;
       this.onPlaybackError?.(
@@ -174,6 +186,7 @@ export class MusicEngine {
       duration?: number;
     },
   ): Promise<void> {
+    this.loadGeneration += 1;
     await this.resume();
     this.pause();
     this.streaming = false;
@@ -216,6 +229,7 @@ export class MusicEngine {
     if (this.duration > 0 && this.mediaElement.currentTime >= this.duration) {
       this.mediaElement.currentTime = 0;
     }
+    const generation = this.loadGeneration;
     this.playing = true;
     if (this.smoothTransitions && this.mediaElement.currentTime < 1) {
       this.sourceOutput.gain.setTargetAtTime(
@@ -225,8 +239,13 @@ export class MusicEngine {
       );
     }
     void this.mediaElement.play().catch((reason: unknown) => {
+      // Stale rejection: a newer load superseded this play attempt (rapid
+      // switching / auto-advance). Don't touch the new track's flags and
+      // don't surface an error for a song that is actually playing.
+      if (generation !== this.loadGeneration) return;
       this.playing = false;
       this.buffering = false;
+      if (isInterruptedPlayError(reason)) return;
       this.onPlaybackError?.(
         reason instanceof Error ? reason : new Error("Audio playback could not start."),
       );

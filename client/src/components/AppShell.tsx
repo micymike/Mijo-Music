@@ -305,8 +305,14 @@ export default function AppShell() {
             fallbackMessage: "This track could not be played. Try another track.",
           },
         );
-        setError("This track could not be played. Try another track.");
+        // Probe succeeded: the track streams fine, so the element error was
+        // transient (interrupted load/play race). Never banner an error
+        // over a song that is playing.
+        if (musicEngineRef.current?.getSnapshot().isPlaying) setError("");
       } catch (reason) {
+        // The user may have switched tracks while the probe was in flight;
+        // only banner errors that still belong to the current track.
+        if (musicEngineRef.current?.getSnapshot().trackId !== trackId) return;
         setError(
           reason instanceof ApiRequestError
             ? reason.message
