@@ -1095,6 +1095,12 @@ export default function AppShell() {
       setRoomCode(state.code);
       setRoomIsHost(true);
       setRoomMembers(state.members);
+      // One tap = create + copy invite, ready to paste to friends.
+      try {
+        await navigator.clipboard.writeText(buildRoomShareUrl(state.code));
+      } catch {
+        // Room is live regardless; the link can be copied again anytime.
+      }
       await sendRoomCommand(state.code, {
         action: "track",
         track: trackForRoom,
@@ -2282,6 +2288,9 @@ export default function AppShell() {
         onSearch={() => setView({ name: "search" })}
         onQueue={() => setView({ name: "queue" })}
         onSound={() => setView({ name: "sound" })}
+        roomCode={roomCode}
+        roomMembers={roomMembers}
+        onRoomButton={handleRoomButton}
         onOpenBot={() => setAiOpen(true)}
         onLiked={() => setView({ name: "liked" })}
         onPlaylist={(id) => setView({ name: "playlist", id })}

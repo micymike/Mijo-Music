@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 import {
   Bot,
   FolderOpen,
@@ -9,8 +11,10 @@ import {
   ListMusic,
   Plus,
   Search,
+  Check,
   Settings,
   SlidersHorizontal,
+  Users,
 } from "lucide-react";
 import type { Playlist } from "../utils/library";
 import PwaInstallButton from "./PwaInstallButton";
@@ -24,6 +28,9 @@ export default function Sidebar({
   onSearch,
   onQueue,
   onSound,
+  roomCode,
+  roomMembers,
+  onRoomButton,
   onOpenBot,
   onLiked,
   onPlaylist,
@@ -40,6 +47,9 @@ export default function Sidebar({
   onSearch: () => void;
   onQueue: () => void;
   onSound: () => void;
+  roomCode: string | null;
+  roomMembers: number;
+  onRoomButton: () => void | Promise<void>;
   onOpenBot: () => void;
   onLiked: () => void;
   onPlaylist: (id: string) => void;
@@ -48,6 +58,15 @@ export default function Sidebar({
   onSettings: () => void;
   onAbout: () => void;
 }) {
+  const [copied, setCopied] = useState(false);
+  const handleRoomClick = () => {
+    void onRoomButton();
+    if (roomCode) {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    }
+  };
+
   return (
     <aside className="side-rail" aria-label="Library navigation">
       <div className="side-brand">
@@ -90,6 +109,24 @@ export default function Sidebar({
           onClick={onSound}
         >
           <SlidersHorizontal size={17} /> <span>Sound</span>
+        </button>
+        <button
+          type="button"
+          className={roomCode ? "active" : ""}
+          aria-label={
+            roomCode ? "Copy listening room invite link" : "Listen together"
+          }
+          title={
+            roomCode
+              ? "Copy invite link"
+              : "Listen together — play a track first, then tap to create a room"
+          }
+          onClick={handleRoomClick}
+        >
+          {copied ? <Check size={17} /> : <Users size={17} />}{" "}
+          <span>
+            {roomCode ? `Listen Together (${roomMembers})` : "Listen Together"}
+          </span>
         </button>
         <button type="button" onClick={onOpenBot}>
           <Bot size={17} /> <span>MiJo</span>
