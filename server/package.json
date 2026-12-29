@@ -7,7 +7,7 @@
   },
   "type": "module",
   "scripts": {
-    "build": "node --check src/index.js && node --check src/aiDj.js && node --check src/apiErrors.js && node --check src/audioCors.js && node --check src/downloadHelpers.js && node --check src/events.js && node --check src/rateLimiter.js && node --check src/securityHeaders.js && node --check src/streamUrlCache.js && node --check src/ytDlpFormats.js && node --check src/ytDlpLimiter.js",
+    "build": "node --check src/index.js && node --check src/aiDj.js && node --check src/apiErrors.js && node --check src/audioCors.js && node --check src/downloadHelpers.js && node --check src/events.js && node --check src/youtubeAuth.js && node --check src/rateLimiter.js && node --check src/securityHeaders.js && node --check src/streamUrlCache.js && node --check src/ytDlpFormats.js && node --check src/ytDlpLimiter.js",
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
     "test": "node --test"

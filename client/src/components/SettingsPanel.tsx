@@ -17,6 +17,7 @@ import {
 import { LOUDNESS_LEVEL_ORDER } from "../lib/audio/AudioEngine";
 import type { ImportSummary } from "../lib/importHistory";
 import { spotifyClientId, startSpotifyConnect } from "../lib/spotify";
+import { googleClientId, startYouTubeConnect } from "../lib/youtube";
 import type { PlaybackSettings } from "../utils/playbackSettings";
 
 export default function SettingsPanel({
@@ -55,6 +56,7 @@ export default function SettingsPanel({
   const [summary, setSummary] = useState("");
   const [error, setError] = useState("");
   const spotifyEnabled = Boolean(spotifyClientId());
+  const googleEnabled = Boolean(googleClientId());
   const handleImportFiles = async (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? []);
     event.target.value = "";
@@ -239,8 +241,26 @@ export default function SettingsPanel({
             ) : (
               <p>
                 One-click Spotify connect activates once the server owner adds
-                a Spotify Client ID.
+                a Spotify / YouTube client ID on the server.
               </p>
+            )}
+            {googleEnabled && (
+              <button
+                type="button"
+                className="app-info-button"
+                disabled={busy}
+                onClick={() =>
+                  void startYouTubeConnect().catch((reason) =>
+                    setError(
+                      reason instanceof Error
+                        ? reason.message
+                        : "Could not start YouTube connect.",
+                    ),
+                  )
+                }
+              >
+                <LogIn size={13} /> Connect YouTube
+              </button>
             )}
           </div>
           <input

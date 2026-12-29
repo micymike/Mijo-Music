@@ -155,9 +155,18 @@ builds an "Import — …" playlist with up to 50 resolved tracks.
 redirect URI `https://mijo.semestra.co.ke/spotify/callback`, set
 `SPOTIFY_CLIENT_ID` in `server/.env`, and rebuild `web`. The access token is
 used once to fetch liked + top + recently-played tracks, then discarded —
-nothing long-lived is stored. (YouTube login is not offered: the YouTube
-Data API has no watch-history endpoint — liked videos + subscriptions only,
-behind Google consent verification.)
+nothing long-lived is stored. **Connect YouTube** uses Google OAuth (PKCE in
+the browser, code exchange server-side via `POST /api/youtube/token` so the
+client secret never ships to the browser; the access token is used once and
+discarded). The YouTube Data API has **no watch-history endpoint**, so login
+imports what the API exposes: **Liked videos** (the `UU…` playlist, 1 quota
+unit per 50 items) and **subscriptions** (seeded as artist affinities).
+Setup: Google Cloud project → enable YouTube Data API v3 → OAuth consent
+screen (External; add yourself as a test user while unverified — apps over
+100 users need Google verification) → OAuth web client with redirect URI
+`https://mijo.semestra.co.ke/youtube/callback` → set `GOOGLE_CLIENT_ID` +
+`GOOGLE_CLIENT_SECRET` in `server/.env` and rebuild `web`. Full watch
+history still comes from the Takeout file import above.
 
 ## Sound settings
 

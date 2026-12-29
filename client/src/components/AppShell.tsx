@@ -826,6 +826,7 @@ export default function AppShell() {
         const key = entry.videoId ?? `${entry.title}|${entry.artist}`.toLowerCase();
         if (seen.has(key)) continue;
         seen.add(key);
+        if (entry.tasteOnly) continue;
         setImportStatus(`Resolving imported tracks… ${resolved.length} found`);
         if (entry.videoId) {
           resolved.push(importedPlayToTrack(entry));
@@ -907,7 +908,7 @@ export default function AppShell() {
       try {
         const summary = await importEntries(pending);
         setImportStatus(
-          `Spotify connected — imported ${summary.plays} plays (${summary.artists} artists).${summary.playlistName ? ` Playlist "${summary.playlistName}" created with ${summary.playlistTracks} tracks.` : ""}`,
+          `Imported ${summary.plays} plays from ${summary.sourceLabel} (${summary.artists} artists).${summary.playlistName ? ` Playlist "${summary.playlistName}" created with ${summary.playlistTracks} tracks.` : ""}`,
         );
         setView({ name: "settings" });
       } catch (reason) {

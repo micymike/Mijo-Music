@@ -8,6 +8,8 @@ export type ImportedPlay = {
   artist: string;
   videoId?: string;
   playedAt?: string;
+  /** Seeds taste affinities only; not resolved into the import playlist. */
+  tasteOnly?: boolean;
 };
 
 export type ImportSummary = {

@@ -36,6 +36,7 @@ services:
       args:
         NEXT_PUBLIC_API_URL: ${APP_URL}
         NEXT_PUBLIC_SPOTIFY_CLIENT_ID: ${SPOTIFY_CLIENT_ID:-}
+        NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     restart: unless-stopped
     init: true
     stop_grace_period: 15s

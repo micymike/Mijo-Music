@@ -11,7 +11,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test tests/ecosystemQueue.test.mjs tests/audioOptimizer.test.mjs tests/tasteProfile.test.mjs tests/api.test.mjs tests/mijoAlgorithm.test.mjs tests/library.test.mjs tests/playbackSettings.test.mjs tests/loudnessNormalizer.test.mjs tests/search.test.mjs tests/playbackSession.test.mjs tests/lyrics.test.mjs tests/importHistory.test.mjs tests/spotify.test.mjs"
+    "test": "node --experimental-strip-types --test tests/ecosystemQueue.test.mjs tests/audioOptimizer.test.mjs tests/tasteProfile.test.mjs tests/api.test.mjs tests/mijoAlgorithm.test.mjs tests/library.test.mjs tests/playbackSettings.test.mjs tests/loudnessNormalizer.test.mjs tests/search.test.mjs tests/playbackSession.test.mjs tests/lyrics.test.mjs tests/importHistory.test.mjs tests/spotify.test.mjs tests/youtube.test.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.77.0",
