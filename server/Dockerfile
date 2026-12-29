@@ -43,6 +43,8 @@ COPY src ./src
 RUN npm install --omit=dev --no-audit --no-fund \
     && chown -R appuser:appuser /app
 
+RUN mkdir -p /data && chown appuser:appuser /data
+
 USER appuser
 
 ENV NODE_ENV=production
