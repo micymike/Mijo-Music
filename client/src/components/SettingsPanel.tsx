@@ -10,11 +10,13 @@ import {
   SlidersHorizontal,
   Sparkles,
   Sun,
+  LogIn,
   Trash2,
   Upload,
 } from "lucide-react";
 import { LOUDNESS_LEVEL_ORDER } from "../lib/audio/AudioEngine";
 import type { ImportSummary } from "../lib/importHistory";
+import { spotifyClientId, startSpotifyConnect } from "../lib/spotify";
 import type { PlaybackSettings } from "../utils/playbackSettings";
 
 export default function SettingsPanel({
@@ -52,6 +54,7 @@ export default function SettingsPanel({
   const [busy, setBusy] = useState(false);
   const [summary, setSummary] = useState("");
   const [error, setError] = useState("");
+  const spotifyEnabled = Boolean(spotifyClientId());
   const handleImportFiles = async (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? []);
     event.target.value = "";
@@ -216,6 +219,29 @@ export default function SettingsPanel({
             >
               <Upload size={13} /> {busy ? "Importing…" : "Choose history files"}
             </button>
+            {spotifyEnabled ? (
+              <button
+                type="button"
+                className="app-info-button"
+                disabled={busy}
+                onClick={() =>
+                  void startSpotifyConnect().catch((reason) =>
+                    setError(
+                      reason instanceof Error
+                        ? reason.message
+                        : "Could not start Spotify connect.",
+                    ),
+                  )
+                }
+              >
+                <LogIn size={13} /> Connect Spotify
+              </button>
+            ) : (
+              <p>
+                One-click Spotify connect activates once the server owner adds
+                a Spotify Client ID.
+              </p>
+            )}
           </div>
           <input
             ref={fileRef}

@@ -808,28 +808,12 @@ export default function AppShell() {
     [fetchTracks, recordTasteSearch],
   );
 
-  const importMusicTaste = useCallback(
-    async (files: File[]): Promise<ImportSummary> => {
-      const entries: ImportedPlay[] = [];
-      const sources = new Set<string>();
-      for (const file of files) {
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(await file.text());
-        } catch {
-          throw new Error(
-            `"${file.name}" is not valid JSON. Choose a YouTube Takeout or Spotify history file.`,
-          );
-        }
-        const fileEntries = parseImportHistory(parsed);
-        if (!fileEntries.length) {
-          throw new Error(
-            `No listening history found in "${file.name}". For YouTube pick watch-history.json or liked-videos.json; for Spotify pick Streaming_History_Audio_*.json.`,
-          );
-        }
-        entries.push(...fileEntries);
-        sources.add(fileEntries[0].source);
+  const importEntries = useCallback(
+    async (entries: ImportedPlay[]): Promise<ImportSummary> => {
+      if (!entries.length) {
+        throw new Error("No listening history found in that import.");
       }
+      const sources = new Set(entries.map((entry) => entry.source));
       // Taste seeding is instant and offline (title/artist text only).
       taste.importTaste(entries.slice(-2000));
 
@@ -879,6 +863,62 @@ export default function AppShell() {
     },
     [fetchTracks, library, taste],
   );
+
+  const importMusicTaste = useCallback(
+    async (files: File[]): Promise<ImportSummary> => {
+      const entries: ImportedPlay[] = [];
+      for (const file of files) {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(await file.text());
+        } catch {
+          throw new Error(
+            `"${file.name}" is not valid JSON. Choose a YouTube Takeout or Spotify history file.`,
+          );
+        }
+        const fileEntries = parseImportHistory(parsed);
+        if (!fileEntries.length) {
+          throw new Error(
+            `No listening history found in "${file.name}". For YouTube pick watch-history.json or liked-videos.json; for Spotify pick Streaming_History_Audio_*.json.`,
+          );
+        }
+        entries.push(...fileEntries);
+      }
+      return importEntries(entries);
+    },
+    [importEntries],
+  );
+
+  // Spotify OAuth callback lands back here with pending entries stashed in
+  // localStorage by /spotify/callback. Process once, then show Settings.
+  useEffect(() => {
+    let pending: ImportedPlay[] | null = null;
+    try {
+      const raw = window.localStorage.getItem("mijo:pending-import");
+      if (raw) {
+        pending = JSON.parse(raw) as ImportedPlay[];
+        window.localStorage.removeItem("mijo:pending-import");
+      }
+    } catch {
+      pending = null;
+    }
+    if (!pending?.length) return;
+    void (async () => {
+      try {
+        const summary = await importEntries(pending);
+        setImportStatus(
+          `Spotify connected — imported ${summary.plays} plays (${summary.artists} artists).${summary.playlistName ? ` Playlist "${summary.playlistName}" created with ${summary.playlistTracks} tracks.` : ""}`,
+        );
+        setView({ name: "settings" });
+      } catch (reason) {
+        setError(
+          reason instanceof Error
+            ? reason.message
+            : "Spotify import failed. Please try again.",
+        );
+      }
+    })();
+  }, [importEntries]);
 
   const trendingGenreKey = useMemo(
     () => {

@@ -142,6 +142,23 @@ The player bar stays mounted across every view, so playback continues while brow
 
 Every play updates a local taste vector: genre affinities plus per-artist scores capped at the 40 strongest (`client/src/utils/tasteProfile.ts`). `client/src/utils/mijoAlgorithm.ts` scores candidates from genre taste, artist affinity, liked artists, and an optional seed-genre boost, penalizes reaction-style titles, then picks diversely with a cap on repeats per artist. Home serves the results as Daily Mixes (one per top genre), a Recommended For You shelf that excludes played tracks, and a Top Artists row. Liked Songs persist in `localStorage` through `client/src/utils/library.ts` and feed both the algorithm and the AI DJ prompt's top-artist list.
 
+## Importing your taste (YouTube / Spotify)
+
+Settings → **Import music taste** accepts YouTube Takeout JSON
+(`watch-history.json`, `liked-videos.json`) and Spotify Extended Streaming
+History (`Streaming_History_Audio_*.json`). Files are parsed in the browser;
+the import seeds genre/artist affinities (up to 2,000 most recent plays) and
+builds an "Import — …" playlist with up to 50 resolved tracks.
+
+**Connect Spotify** (one-click login) uses OAuth PKCE with a public client
+(no secret stored): create an app at developer.spotify.com, register the
+redirect URI `https://mijo.semestra.co.ke/spotify/callback`, set
+`SPOTIFY_CLIENT_ID` in `server/.env`, and rebuild `web`. The access token is
+used once to fetch liked + top + recently-played tracks, then discarded —
+nothing long-lived is stored. (YouTube login is not offered: the YouTube
+Data API has no watch-history endpoint — liked videos + subscriptions only,
+behind Google consent verification.)
+
 ## Sound settings
 
 Settings → Music playback mirrors Spotify-style output controls: volume normalization across tracks (off, quiet, normal, loud loudness levels in the optimizer) and smooth transitions (a 3-second fade-out plus a short fade-in on the music engine). Choices persist in `localStorage` and apply on boot and immediately.
