@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, copyFileSync, chmodSync } from "node:fs";
 import { writeFile, chmod, stat } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -129,11 +129,34 @@ const acquireTranscodeSlot = createSemaphore(2, {
   queueTimeoutMs: 30_000,
 });
 
-const youtubeCookiesPath =
-  process.platform === "win32"
-    ? path.join(os.tmpdir(), "yt-cookies.txt")
-    : "/tmp/yt-cookies.txt";
-let ytDlpCookiesPath = null;
+const cookiesTmpPath = (name) =>
+  process.platform === "win32" ? path.join(os.tmpdir(), name) : `/tmp/${name}`;
+// yt-dlp SAVES ITS COOKIE JAR BACK to the file passed via --cookies and
+// prunes session cookies in the process. Verified 2027-01-01: a single run
+// shrank the handed file 3180 -> 2124 bytes, dropping SID/SAPISID/LOGIN_INFO,
+// after which every subsequent run failed the YouTube bot check until the
+// container restarted and rewrote the file. So the master copy below is
+// NEVER passed to yt-dlp; each run gets a fresh disposable copy instead
+// (see refreshCookiesRunCopy, called from getYtDlpBaseArgs).
+const cookiesMasterFile = cookiesTmpPath("yt-cookies-master.txt");
+const cookiesRunCopyPath = cookiesTmpPath("yt-cookies-run.txt");
+let cookiesMasterPath = null;
+
+function refreshCookiesRunCopy() {
+  if (!cookiesMasterPath || !existsSync(cookiesMasterPath)) return null;
+  try {
+    copyFileSync(cookiesMasterPath, cookiesRunCopyPath);
+    chmodSync(cookiesRunCopyPath, 0o600);
+    return cookiesRunCopyPath;
+  } catch (error) {
+    console.error(
+      `[cookies] failed to refresh run copy: ${
+        error instanceof Error ? error.message : "unknown error"
+      }`,
+    );
+    return null;
+  }
+}
 
 function decodeBase64Cookies(encoded) {
   const compact = encoded.replace(/\s+/g, "");
@@ -167,14 +190,14 @@ async function ensureCookiesFile() {
   if (encoded !== undefined) {
     try {
       const contents = decodeBase64Cookies(encoded);
-      await writeFile(youtubeCookiesPath, contents, { mode: 0o600 });
-      await chmod(youtubeCookiesPath, 0o600);
-      ytDlpCookiesPath = youtubeCookiesPath;
+      await writeFile(cookiesMasterFile, contents, { mode: 0o600 });
+      await chmod(cookiesMasterFile, 0o600);
+      cookiesMasterPath = cookiesMasterFile;
       console.info(
-        `[startup] YouTube cookies loaded from YOUTUBE_COOKIES_BASE64 to ${youtubeCookiesPath} (mode 0600).`,
+        `[startup] YouTube cookies loaded from YOUTUBE_COOKIES_BASE64 to ${cookiesMasterFile} (mode 0600).`,
       );
     } catch (error) {
-      ytDlpCookiesPath = null;
+      cookiesMasterPath = null;
       console.error(
         `[startup] YouTube cookies failed to load from YOUTUBE_COOKIES_BASE64: ${
           error instanceof Error ? error.message : "unknown error"
@@ -189,10 +212,10 @@ async function ensureCookiesFile() {
     try {
       const metadata = await stat(configuredFile);
       if (!metadata.isFile()) throw new Error("Configured cookie path is not a file.");
-      ytDlpCookiesPath = configuredFile;
+      cookiesMasterPath = configuredFile;
       console.info("[startup] YouTube cookies loaded from YT_DLP_COOKIES_FILE.");
     } catch (error) {
-      ytDlpCookiesPath = null;
+      cookiesMasterPath = null;
       console.error(
         `[startup] YouTube cookies failed to load from YT_DLP_COOKIES_FILE: ${
           error instanceof Error ? error.message : "unknown error"
@@ -226,10 +249,10 @@ async function ensureCookiesFile() {
   try {
     await writeFile(file, content, { mode: 0o600 });
     await chmod(file, 0o600);
-    ytDlpCookiesPath = file;
+    cookiesMasterPath = file;
     console.info("[startup] YouTube cookies loaded from YT_DLP_COOKIES.");
   } catch (error) {
-    ytDlpCookiesPath = null;
+    cookiesMasterPath = null;
     console.error(
       `[startup] YouTube cookies failed to load from YT_DLP_COOKIES: ${
         error instanceof Error ? error.message : "unknown error"
@@ -241,8 +264,11 @@ async function ensureCookiesFile() {
 function getYtDlpBaseArgs({ includeSleepRequests = true } = {}) {
   const args = ["--no-warnings"];
   if (includeSleepRequests) args.push("--sleep-requests", "1");
-  if (ytDlpCookiesPath && existsSync(ytDlpCookiesPath)) {
-    args.push("--cookies", ytDlpCookiesPath);
+  // Hand yt-dlp a disposable copy, never the master (see note at the
+  // cookiesMasterFile declaration: yt-dlp rewrites the file it is given).
+  const runCopy = refreshCookiesRunCopy();
+  if (runCopy) {
+    args.push("--cookies", runCopy);
   }
   return args;
 }
@@ -561,7 +587,7 @@ app.get("/api/health", (_request, response) => {
   response.json({
     status: ytDlpVersion ? "ok" : "degraded",
     ytDlpVersion,
-    cookiesConfigured: Boolean(ytDlpCookiesPath),
+    cookiesConfigured: Boolean(cookiesMasterPath),
     uptimeSeconds: Math.floor(process.uptime()),
   });
 });
@@ -572,7 +598,7 @@ app.get("/api/status", (_request, response) => {
       status: "degraded",
       ytDlp: "unavailable",
       version: null,
-      cookiesConfigured: Boolean(ytDlpCookiesPath),
+      cookiesConfigured: Boolean(cookiesMasterPath),
     });
     return;
   }
@@ -580,7 +606,7 @@ app.get("/api/status", (_request, response) => {
     status: "ok",
     ytDlp: "available",
     version: ytDlpVersion,
-    cookiesConfigured: Boolean(ytDlpCookiesPath),
+    cookiesConfigured: Boolean(cookiesMasterPath),
   });
 });
 
@@ -998,7 +1024,7 @@ app.post("/api/stream/prefetch", async (request, response) => {
     }; --cookies ${
       cached
         ? "not needed (cached URL)"
-        : ytDlpCookiesPath && existsSync(ytDlpCookiesPath)
+        : cookiesMasterPath && existsSync(cookiesMasterPath)
           ? "will be passed"
           : "not configured"
     }.`,
@@ -1021,7 +1047,7 @@ app.get("/api/stream/:videoId", async (request, response) => {
     }; --cookies ${
       cached
         ? "not needed (cached URL)"
-        : ytDlpCookiesPath && existsSync(ytDlpCookiesPath)
+        : cookiesMasterPath && existsSync(cookiesMasterPath)
           ? "will be passed"
           : "not configured"
     }.`,
